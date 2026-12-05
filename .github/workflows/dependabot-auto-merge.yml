@@ -43,7 +43,7 @@ jobs:
           fi
 
           for number in ${pull_requests}; do
-            gh pr merge "${number}" --repo "${REPOSITORY}" --auto --merge --match-head-commit "${HEAD_SHA}"
+            gh pr merge "${number}" --repo "${REPOSITORY}" --auto --squash --match-head-commit "${HEAD_SHA}"
             merged="$(gh api "repos/${REPOSITORY}/pulls/${number}" --jq .merged)"
             if [[ "${merged}" == true ]]; then
               for workflow in tests.yml packaging-tests.yml jitpack.yml; do
