@@ -1,0 +1,70 @@
+name: SonarQube Cloud
+
+# CI-based analysis, called by the Tests workflow once its coverage reports are there.
+# Automatic Analysis must be turned off for the project, otherwise the scanner is rejected.
+# Dependabot pull requests and branches are not analysed, nor are pull requests from forks,
+# which get no SONAR_TOKEN.
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SonarQube Cloud needs the history to date issues and find new code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Cache SonarQube Cloud packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+      - name: Collect the coverage reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sonar-coverage-*
+          path: target/coverage-reports
+      - name: Analyze with SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${SONAR_TOKEN}" ]]; then
+            echo "::error::The SONAR_TOKEN secret is not set."
+            exit 1
+          fi
+
+          reports="$(find "${GITHUB_WORKSPACE}/target/coverage-reports" -type f -name '*.xml' | sort | paste -sd, -)"
+          if [[ -z "${reports}" ]]; then
+            echo "::error::No coverage report was found."
+            exit 1
+          fi
+
+          mvn -B -ntp -DskipTests -pl api,services,app,coverage verify \
+              org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+              -Dsonar.host.url=https://sonarcloud.io \
+              -Dsonar.organization=nbauma109 \
+              -Dsonar.projectKey=nbauma109_jd-gui-duo \
+              -Dsonar.coverage.jacoco.xmlReportPaths="${reports}"
