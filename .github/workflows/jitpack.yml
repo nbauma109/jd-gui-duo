@@ -1,0 +1,46 @@
+name: JitPack
+
+on:
+  workflow_call:
+  push:
+    branches:
+      - master
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jitpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Resolve revision
+        id: revision
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha || (github.ref_type == 'tag' && github.ref_name) || github.sha }}
+        run: echo "version=$REVISION" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger JitPack build and capture log
+        shell: bash
+        env:
+          VERSION: ${{ steps.revision.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="https://jitpack.io/com/github/nbauma109/jd-gui-duo"
+          artifact="$base/jd-gui-duo/$VERSION/jd-gui-duo-$VERSION.pom"
+          log="$base/$VERSION/build.log"
+          result=0
+          curl --proto '=https' --fail --silent --show-error --location --max-time 900 "$artifact" -o jitpack-publication.pom || result=$?
+          curl --proto '=https' --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 10 --max-time 60 "$log" 2>&1 | tee jitpack-build.log
+          exit "$result"
+
+      - name: Upload JitPack log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jitpack-build-log
+          path: jitpack-build.log
+          if-no-files-found: warn

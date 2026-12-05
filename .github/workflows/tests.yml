@@ -11,7 +11,7 @@ name: "Tests"
 on:
   push:
     branches: [ master ]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -72,14 +72,17 @@ jobs:
     - name: Build and test (unit + GUI) with coverage
       run: mvn --no-transfer-progress -B -Pgui-tests -pl api,services,app,coverage verify
 
-    - name: Upload coverage to Codecov
-      if: ${{ !cancelled() }}
-      uses: codecov/codecov-action@v7
+    - name: Name the coverage report
+      shell: bash
+      run: cp "coverage/target/site/jacoco-aggregate/jacoco.xml" "coverage/target/site/jacoco-aggregate/coverage-${{ matrix.name }}.xml"
+    - name: Keep the coverage report
+      uses: actions/upload-artifact@v7
       with:
-        files: coverage/target/site/jacoco-aggregate/jacoco.xml
-        flags: ${{ runner.os }}
-        name: ${{ matrix.name }}
-        fail_ci_if_error: false
+        name: coverage-${{ matrix.name }}
+        path: coverage/target/site/jacoco-aggregate/coverage-${{ matrix.name }}.xml
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true
 
     - name: Upload GUI failure screenshots
       if: ${{ failure() }}
@@ -97,3 +100,47 @@ jobs:
         path: |
           **/target/surefire-reports/
         if-no-files-found: ignore
+
+  coverage-report:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Collect coverage reports
+      uses: actions/download-artifact@v8
+      with:
+        pattern: coverage-*
+        path: target/coverage-reports
+        merge-multiple: true
+    - name: List coverage reports
+      id: reports
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        platforms="$(yq -r '.jobs.test.strategy.matrix.include[] | select(.experimental == false) | .name' .github/workflows/tests.yml)"
+        test -n "$platforms"
+        for platform in $platforms; do
+          report="target/coverage-reports/coverage-$platform.xml"
+          if [[ ! -s "$report" ]]; then
+            echo "::error::Missing required coverage report: $report."
+            exit 1
+          fi
+        done
+
+        mapfile -t files < <(find target/coverage-reports -type f -name '*.xml' | sort)
+        test "${#files[@]}" -gt 0
+        for report in "${files[@]}"; do
+          test -s "$report"
+        done
+        printf '%s\n' "${files[@]}"
+        (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v7
+      with:
+        files: ${{ steps.reports.outputs.files }}
+        disable_search: true
+        fail_ci_if_error: true

@@ -5,11 +5,7 @@ name: "Packaging tests"
 # whose name contains spaces, started on a jar, and must show its main window.
 
 on:
-  pull_request:
-    paths:
-      - 'assembler/**'
-      - 'packaging/**'
-      - '.github/workflows/packaging-tests.yml'
+  workflow_call:
   push:
     branches: [ master ]
     paths:
