@@ -51,6 +51,13 @@ jobs:
   jitpack:
     uses: ./.github/workflows/jitpack.yml
 
+  sonarcloud-issues:
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/sonarcloud-issues.yml
+
   # Codecov reports on its own, after the coverage job has uploaded to it.
   codecov-gate:
     name: Codecov gate
