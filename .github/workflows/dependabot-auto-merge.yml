@@ -1,0 +1,46 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_run:
+    workflows: [Pull request]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the validated Dependabot pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          pull_requests="$(gh api --method GET --paginate "repos/${REPOSITORY}/pulls" \
+              -f state=open -f base="${DEFAULT_BRANCH}" -f head="${OWNER}:${HEAD_BRANCH}" -f per_page=100 \
+              --jq '.[] | select(.user.login == "dependabot[bot]" and (.draft | not)
+                  and .head.repo.full_name == env.REPOSITORY and .head.sha == env.HEAD_SHA
+                  and ([.labels[].name] | index("hold") | not)) | .number')"
+
+          if [[ -z "${pull_requests}" ]]; then
+            echo "No eligible Dependabot pull request for ${HEAD_SHA}."
+            exit 0
+          fi
+
+          for number in ${pull_requests}; do
+            gh pr merge "${number}" --repo "${REPOSITORY}" --auto --merge --match-head-commit "${HEAD_SHA}"
+          done

@@ -11,7 +11,7 @@ name: "Tests"
 on:
   push:
     branches: [ master ]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -72,14 +72,14 @@ jobs:
     - name: Build and test (unit + GUI) with coverage
       run: mvn --no-transfer-progress -B -Pgui-tests -pl api,services,app,coverage verify
 
-    - name: Upload coverage to Codecov
-      if: ${{ !cancelled() }}
-      uses: codecov/codecov-action@v7
+    - name: Keep the coverage report
+      uses: actions/upload-artifact@v7
       with:
-        files: coverage/target/site/jacoco-aggregate/jacoco.xml
-        flags: ${{ runner.os }}
-        name: ${{ matrix.name }}
-        fail_ci_if_error: false
+        name: coverage-${{ matrix.name }}
+        path: coverage/target/site/jacoco-aggregate/jacoco.xml
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true
 
     - name: Upload GUI failure screenshots
       if: ${{ failure() }}
@@ -97,3 +97,46 @@ jobs:
         path: |
           **/target/surefire-reports/
         if-no-files-found: ignore
+
+  coverage-report:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Collect coverage reports
+      uses: actions/download-artifact@v8
+      with:
+        pattern: coverage-*
+        path: target/coverage-reports
+    - name: List coverage reports
+      id: reports
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        files=()
+        for platform in Windows Linux; do
+          report="target/coverage-reports/coverage-$platform/jacoco.xml"
+          if [[ ! -s "$report" ]]; then
+            echo "::error::Missing required coverage report: $report."
+            exit 1
+          fi
+          files+=("$report")
+        done
+
+        report="target/coverage-reports/coverage-macOS/jacoco.xml"
+        if [[ -s "$report" ]]; then
+          files+=("$report")
+        fi
+
+        printf '%s\n' "${files[@]}"
+        (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v7
+      with:
+        files: ${{ steps.reports.outputs.files }}
+        disable_search: true
+        fail_ci_if_error: true
