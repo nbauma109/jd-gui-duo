@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: nbauma109/sonarcloud-issues-action@d9f8b0d3794d27874514e0459b8e60d8141600b0
+      - uses: nbauma109/sonarcloud-issues-action@1b6d6c6881170e49acd45c2c8afa57e19e98c20f
         id: sonarcloud
         with:
           publish-comment: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
