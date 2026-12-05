@@ -1,0 +1,161 @@
+name: Merge
+
+# Merges a pull request once Codex has found no major issue in its head and every check of that
+# head has passed, then deletes its branch and runs the workflows of the default branch, which a
+# merge made with the token of a workflow does not start.
+#
+# A comment starts the copy of this file on the default branch: no code of the pull request is
+# checked out or run.  A pull request labelled "hold" is left alone, and so is one which changes
+# workflows, as the token of a workflow may not merge it.
+on:
+  issue_comment:
+    types: [ created ]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Number of the pull request to merge, if it is ready
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: merge-${{ github.event.issue.number || inputs.pull_request }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request &&
+       github.event.comment.user.login == 'chatgpt-codex-connector[bot]' &&
+       contains(github.event.comment.body, '<!-- codex-review-receipt:v1 -->') &&
+       contains(github.event.comment.body, 'find any major issues'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OWNER: ${{ github.repository_owner }}
+      REPOSITORY: ${{ github.repository }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      PULL_REQUEST: ${{ github.event.issue.number || inputs.pull_request }}
+    steps:
+      - name: Merge if the pull request is ready
+        id: merge
+        run: |
+          set -euo pipefail
+
+          leave() {
+            echo "::notice::Pull request ${PULL_REQUEST} is not merged: $1"
+            exit 0
+          }
+
+          [[ "${PULL_REQUEST}" =~ ^[0-9]+$ ]] || leave "its number is not a number."
+          pull_request="$(gh api "repos/${REPOSITORY}/pulls/${PULL_REQUEST}")"
+          jq --exit-status '.state == "open" and (.draft | not)' <<< "${pull_request}" > /dev/null \
+              || leave "it is not open for merging."
+          jq --exit-status --arg repository "${REPOSITORY}" --arg owner "${OWNER}" --arg base "${DEFAULT_BRANCH}" \
+              '.head.repo.full_name == $repository and .user.login == $owner and .base.ref == $base' \
+              <<< "${pull_request}" > /dev/null || leave "only the owner's pull requests into ${DEFAULT_BRANCH} are merged."
+          sha="$(jq -r '.head.sha' <<< "${pull_request}")"
+
+          verdicts="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
+              --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]"
+                  and (.body | contains("<!-- codex-review-receipt:v1 -->"))
+                  and (.body | contains("Codex Review: Didn\u0027t find any major issues.")))
+                  | [.id, (.body | capture("Reviewed commit:\\*\\* `(?<commit>[0-9a-f]{7,40})`") | .commit)] | @tsv')"
+          clean=false
+          while IFS=$'\t' read -r comment commit; do
+            if [[ -n "${commit}" && "${sha}" == "${commit}"* ]]; then
+              clean=true
+              if ! gh api --method POST "repos/${REPOSITORY}/issues/comments/${comment}/reactions" \
+                  --silent -f content=hooray; then
+                echo "::warning::Could not acknowledge Codex comment ${comment}."
+              fi
+            fi
+          done <<< "${verdicts}"
+          "${clean}" || leave "Codex has not found its head ${sha} free of major issues."
+          jq --exit-status '[.labels[].name] | index("hold") | not' <<< "${pull_request}" > /dev/null \
+              || leave "it is on hold."
+
+          results="$(gh api --paginate "repos/${REPOSITORY}/commits/${sha}/check-runs?per_page=100" \
+              --jq '.check_runs[] | [.name, .status, .conclusion // "none"] | @tsv')"
+          statuses="$(gh api --paginate "repos/${REPOSITORY}/commits/${sha}/status?per_page=100" \
+              --jq '.statuses[] | [.context, "completed", .state] | @tsv')"
+          failed="$(printf '%s\n%s\n' "${results}" "${statuses}" | sed '/^$/d' \
+              | awk -F '\t' '$2 != "completed" || $3 !~ /^(success|neutral|skipped)$/')"
+          [[ -z "${failed}" ]] || leave "not every check of ${sha} has passed: ${failed//$'\n'/; }"
+          # The last job of the flow only succeeds once every condition of the flow is there.
+          grep -qxF $'Request Codex review\tcompleted\tsuccess' <<< "${results}" \
+              || leave "the pull request flow of ${sha} is not complete."
+
+          unresolved="$(gh api graphql --paginate -F owner="${OWNER}" -F name="${REPOSITORY#*/}" -F number="${PULL_REQUEST}" \
+              -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      nodes { isResolved }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | "open"')"
+          [[ -z "${unresolved}" ]] || leave "it has unresolved review threads."
+
+          workflows="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty) | select(startswith(".github/workflows/"))')"
+          if [[ -n "${workflows}" ]]; then
+            gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent \
+                -f body="Ready to merge, but left to be merged by hand: it changes workflows, which the token of a workflow may not merge."
+            leave "it changes workflows."
+          fi
+
+          gh pr merge "${PULL_REQUEST}" --repo "${REPOSITORY}" --squash --match-head-commit "${sha}"
+          {
+            echo "merged=true"
+            echo "branch=$(jq -r '.head.ref' <<< "${pull_request}")"
+            echo "sha=${sha}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Start the workflows of the default branch
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          set -euo pipefail
+
+          for workflow in tests.yml packaging-tests.yml; do
+            gh workflow run "${workflow}" --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}"
+          done
+
+      - name: Delete the merged branch
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          BRANCH: ${{ steps.merge.outputs.branch }}
+          SHA: ${{ steps.merge.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${BRANCH}" == "${DEFAULT_BRANCH}" ]]; then
+            exit 0
+          fi
+
+          dependents="$(gh api --method GET "repos/${REPOSITORY}/pulls" -f state=open -f base="${BRANCH}" --jq '.[].number')"
+          if [[ -n "${dependents}" ]]; then
+            echo "::notice::${BRANCH} is kept, as pull requests are based on it: ${dependents//$'\n'/, }"
+            exit 0
+          fi
+
+          # A branch which has moved on holds commits which were not merged.
+          current="$(gh api "repos/${REPOSITORY}/git/matching-refs/heads/${BRANCH}" \
+              --jq ".[] | select(.ref == \"refs/heads/${BRANCH}\") | .object.sha")"
+          if [[ "${current}" != "${SHA}" ]]; then
+            echo "::notice::${BRANCH} is no longer at ${SHA}, so it is not deleted."
+            exit 0
+          fi
+
+          gh api --method DELETE "repos/${REPOSITORY}/git/refs/heads/${BRANCH}"
