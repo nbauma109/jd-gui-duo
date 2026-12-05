@@ -68,7 +68,7 @@ jobs:
           verdicts="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
               --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]"
                   and (.body | contains("<!-- codex-review-receipt:v1 -->"))
-                  and (.body | contains("Codex Review: Didn\u0027t find any major issues.")))
+                  and (.body | contains("Codex Review: Didn" + ([39] | implode) + "t find any major issues.")))
                   | [.id, (.body | capture("Reviewed commit:\\*\\* `(?<commit>[0-9a-f]{7,40})`") | .commit)] | @tsv')"
           clean=false
           while IFS=$'\t' read -r comment commit; do

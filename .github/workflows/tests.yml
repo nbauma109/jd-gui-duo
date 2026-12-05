@@ -72,11 +72,14 @@ jobs:
     - name: Build and test (unit + GUI) with coverage
       run: mvn --no-transfer-progress -B -Pgui-tests -pl api,services,app,coverage verify
 
+    - name: Name the coverage report
+      shell: bash
+      run: cp "coverage/target/site/jacoco-aggregate/jacoco.xml" "coverage/target/site/jacoco-aggregate/coverage-${{ matrix.name }}.xml"
     - name: Keep the coverage report
       uses: actions/upload-artifact@v7
       with:
         name: coverage-${{ matrix.name }}
-        path: coverage/target/site/jacoco-aggregate/jacoco.xml
+        path: coverage/target/site/jacoco-aggregate/coverage-${{ matrix.name }}.xml
         if-no-files-found: error
         retention-days: 30
         overwrite: true
@@ -111,6 +114,7 @@ jobs:
       with:
         pattern: coverage-*
         path: target/coverage-reports
+        merge-multiple: true
     - name: List coverage reports
       id: reports
       shell: bash
@@ -120,7 +124,7 @@ jobs:
         platforms="$(yq -r '.jobs.test.strategy.matrix.include[] | select(.experimental == false) | .name' .github/workflows/tests.yml)"
         test -n "$platforms"
         for platform in $platforms; do
-          report="target/coverage-reports/coverage-$platform/jacoco.xml"
+          report="target/coverage-reports/coverage-$platform.xml"
           if [[ ! -s "$report" ]]; then
             echo "::error::Missing required coverage report: $report."
             exit 1
