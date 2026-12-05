@@ -48,6 +48,9 @@ jobs:
     if: needs.packaging-changes.outputs.required == 'true'
     uses: ./.github/workflows/packaging-tests.yml
 
+  jitpack:
+    uses: ./.github/workflows/jitpack.yml
+
   # Codecov reports on its own, after the coverage job has uploaded to it.
   codecov-gate:
     name: Codecov gate
@@ -130,6 +133,7 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
       - packaging-changes
       - packaging
     if: ${{ !cancelled() }}
@@ -167,6 +171,7 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
       - packaging-changes
       - packaging
       - review-threads
@@ -175,6 +180,7 @@ jobs:
       needs.coverage.result == 'success' &&
       needs.codecov-gate.result == 'success' &&
       needs.sonar-gate.result == 'success' &&
+      needs.jitpack.result == 'success' &&
       needs.packaging-changes.result == 'success' &&
       (needs.packaging.result == 'success' ||
        (needs.packaging.result == 'skipped' && needs.packaging-changes.outputs.required == 'false')) &&

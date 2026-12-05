@@ -46,7 +46,7 @@ jobs:
             gh pr merge "${number}" --repo "${REPOSITORY}" --auto --merge --match-head-commit "${HEAD_SHA}"
             merged="$(gh api "repos/${REPOSITORY}/pulls/${number}" --jq .merged)"
             if [[ "${merged}" == true ]]; then
-              for workflow in tests.yml packaging-tests.yml; do
+              for workflow in tests.yml packaging-tests.yml jitpack.yml; do
                 gh workflow run "${workflow}" --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}"
               done
             fi
