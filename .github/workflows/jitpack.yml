@@ -33,8 +33,8 @@ jobs:
           artifact="$base/jd-gui-duo/$VERSION/jd-gui-duo-$VERSION.pom"
           log="$base/$VERSION/build.log"
           result=0
-          curl --fail --silent --show-error --location --max-time 900 "$artifact" -o jitpack-publication.pom || result=$?
-          curl --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 10 --max-time 60 "$log" 2>&1 | tee jitpack-build.log
+          curl --proto '=https' --fail --silent --show-error --location --max-time 900 "$artifact" -o jitpack-publication.pom || result=$?
+          curl --proto '=https' --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 10 --max-time 60 "$log" 2>&1 | tee jitpack-build.log
           exit "$result"
 
       - name: Upload JitPack log
