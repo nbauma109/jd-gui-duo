@@ -83,7 +83,11 @@ jobs:
         overwrite: true
 
     - name: Upload coverage to Codecov
-      if: ${{ !cancelled() }}
+      # Codecov reports nothing on Dependabot pull requests and branches.
+      if: >-
+        !cancelled() &&
+        !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+        github.event.pull_request.user.login != 'dependabot[bot]'
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         files: coverage/target/site/jacoco-aggregate/jacoco.xml
