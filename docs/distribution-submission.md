@@ -29,13 +29,17 @@ The WinGet workflow:
 - generates official WinGet manifests using the 1.12 schema
 - validates them with `winget validate --manifest <path>`
 - uploads those manifests as a workflow artifact
-- submits them with `wingetcreate submit` when `PAT_TOKEN` is configured
+- submits them with `wingetcreate submit` when `WINGET_TOKEN` is configured
 
 Optional variable:
 
 - `WINGET_PACKAGE_IDENTIFIER` (defaults to `Nbauma109.JDGUIDuo`)
 
-If `PAT_TOKEN` is not configured, the workflow still prepares the manifests for manual submission to `microsoft/winget-pkgs`.
+If `WINGET_TOKEN` is not configured, the workflow still prepares the manifests for manual submission to `microsoft/winget-pkgs`.
+
+`WINGET_TOKEN` must be a classic personal access token with the scope `public_repo`: wingetcreate does not support
+fine-grained tokens (see its [token documentation](https://github.com/microsoft/winget-create/blob/main/doc/token.md)).
+The workflow passes it in the variable `WINGET_CREATE_GITHUB_TOKEN`, so that it is not on the command line.
 
 The Chocolatey and WinGet workflows are dispatch-only. The SignPath Windows signing workflow dispatches them after it replaces the release assets with signed Windows binaries, so package checksums are computed from the final signed downloads. Manual dispatches require a release tag and use the tagged sources for packaging logic and release assets.
 
@@ -121,6 +125,6 @@ API posting cost:
 
 `release.yml` dispatches the downstream workflows (`rewrite-release-notes.yml`, `crosspost.yml` and
 `sign-windows-with-signpath.yml`) with the token of the workflow (`actions: write`), so no personal access
-token is needed for it.  `PAT_TOKEN` is still used by `publish-winget.yml` (see above), by `refactor.yml` and by
+token is needed for it.  `PAT_TOKEN` is still used by `refactor.yml` and by
 `update-pull-requests.yml`.
 
