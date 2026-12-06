@@ -71,6 +71,14 @@ jobs:
 
     - name: Build and test (unit + GUI) with coverage
       run: mvn --no-transfer-progress -B -Pgui-tests -pl api,services,app,coverage verify
+    - name: Preserve JaCoCo XML
+      uses: actions/upload-artifact@v7
+      with:
+        name: jacoco-xml-${{ matrix.name }}
+        path: coverage/target/site/jacoco-aggregate/jacoco.xml
+        if-no-files-found: error
+        overwrite: true
+
 
     - name: Keep the coverage report for SonarQube Cloud
       if: ${{ !cancelled() }}
