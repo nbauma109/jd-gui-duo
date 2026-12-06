@@ -1,0 +1,38 @@
+name: Update pull requests
+
+# Brings the open pull requests up to date with the default branch: see
+# https://github.com/nbauma109/ci/tree/main/update-pull-requests
+#
+# It runs on a push to the default branch and on demand.  A push made with the token of a workflow
+# starts no workflow, so the workflows which merge a pull request (merge.yml and
+# dependabot-auto-merge.yml) start it themselves.
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Number of the only pull request to update (all of them if empty)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# A run scans every pull request, so one waiting run is enough.
+concurrency:
+  group: update-pull-requests
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The token of the owner: a push made with the one of the workflow would not start the checks
+      # of the pull requests, and Dependabot answers the commands of users only.
+      - uses: nbauma109/ci/update-pull-requests@v1
+        with:
+          token: ${{ secrets.PAT_TOKEN }}
+          pull-request: ${{ inputs.pull_request }}
