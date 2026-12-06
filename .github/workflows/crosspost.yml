@@ -34,7 +34,7 @@ jobs:
       contents: read
     steps:
       - name: Crosspost to Bluesky and Mastodon
-        uses: tgagor/action-crosspost@4fca5f19e42f652d76dd3b12b334f29494bef30b # v1.6.7
+        uses: tgagor/action-crosspost@7d827cb9a1f0a327aad40af07eaedb2dbdf25c3b # v1.6.9
         env:
           RELEASE_TAG: ${{ env.RELEASE_TAG }}
         with:
