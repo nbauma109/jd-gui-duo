@@ -93,9 +93,11 @@ jobs:
           done
           exit 1
 
-  # SonarQube Cloud analyses the pushed commit on its own: its check carries the quality gate.
+  # The tests workflow analyses the commit with SonarQube Cloud once its coverage reports are there:
+  # the check which carries the quality gate comes after the tests.
   sonar-gate:
     name: SonarCloud gate
+    needs: coverage
     # Codecov and SonarQube Cloud do not report on Dependabot pull requests.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
