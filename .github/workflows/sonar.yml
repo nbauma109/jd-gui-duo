@@ -62,7 +62,7 @@ jobs:
             exit 1
           fi
 
-          mvn -B -ntp -DskipTests -pl api,services,app,coverage verify \
+          mvn -B -ntp -DskipTests -pl .,api,services,app,coverage verify \
               org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
               -Dsonar.host.url=https://sonarcloud.io \
               -Dsonar.organization=nbauma109 \
