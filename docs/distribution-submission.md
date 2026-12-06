@@ -119,11 +119,8 @@ API posting cost:
 
 ### GitHub token for downstream workflow dispatch
 
-- `PAT_TOKEN`
-
-This token is used by `release.yml` to dispatch downstream workflows (`rewrite-release-notes.yml` and `crosspost.yml`) after release creation.
-
-1. Create a personal access token for a maintainer account.
-2. Ensure it can run workflows in this repository (for classic tokens, include `repo` and `workflow` scopes).
-3. Save it as `PAT_TOKEN` in repository Actions secrets.
+`release.yml` dispatches the downstream workflows (`rewrite-release-notes.yml`, `crosspost.yml` and
+`sign-windows-with-signpath.yml`) with the token of the workflow (`actions: write`), so no personal access
+token is needed for it.  `PAT_TOKEN` is still used by `publish-winget.yml` (see above), by `refactor.yml` and by
+`update-pull-requests.yml`.
 

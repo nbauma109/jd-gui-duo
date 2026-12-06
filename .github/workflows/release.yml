@@ -11,6 +11,7 @@ jobs:
     runs-on: "windows-latest"
     permissions:
       contents: write
+      actions: write   # to dispatch the downstream workflows below
     env:
       GH_TOKEN: ${{ github.token }}
 
@@ -54,17 +55,17 @@ jobs:
           -OutputInstaller "assembler\target\jd-gui-duo-windows-${{ steps.release.outputs.value }}-setup.exe" `
           -AppVersion "${{ steps.release.outputs.value }}"
     - name: Create release
-      uses: "marvinpinto/action-automatic-releases@latest"
+      # The fork of marvinpinto/action-automatic-releases, identical to its "latest" tag, pinned to a commit
+      uses: "nbauma109/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1"
       with:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
         files: |
           **/jd-*.tar.xz
           **/jd-gui-duo-windows-*-setup.exe
+    # A release made with the token of a workflow starts no workflow, but a dispatch made with it does.
     - name: Trigger downstream workflows
       shell: pwsh
-      env:
-        GH_TOKEN: ${{ secrets.PAT_TOKEN }}
       run: |
         $tag = "${{ steps.release.outputs.tag }}"
         $repo = "${{ github.repository }}"
