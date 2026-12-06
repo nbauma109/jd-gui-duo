@@ -108,8 +108,10 @@ jobs:
   sonar-gate:
     name: SonarCloud gate
     needs: coverage
-    # Codecov and SonarQube Cloud do not report on Dependabot pull requests.
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    # SonarQube Cloud does not analyse Dependabot pull requests, nor those from forks (sonar.yml).
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
