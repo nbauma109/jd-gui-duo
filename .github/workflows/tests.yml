@@ -72,9 +72,23 @@ jobs:
     - name: Build and test (unit + GUI) with coverage
       run: mvn --no-transfer-progress -B -Pgui-tests -pl api,services,app,coverage verify
 
-    - name: Upload coverage to Codecov
+    - name: Keep the coverage report for SonarQube Cloud
       if: ${{ !cancelled() }}
-      uses: codecov/codecov-action@v7
+      uses: actions/upload-artifact@v7
+      with:
+        name: sonar-coverage-${{ matrix.name }}
+        path: coverage/target/site/jacoco-aggregate/jacoco.xml
+        if-no-files-found: ignore
+        retention-days: 30
+        overwrite: true
+
+    - name: Upload coverage to Codecov
+      # Codecov reports nothing on Dependabot pull requests and branches.
+      if: >-
+        !cancelled() &&
+        !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+        github.event.pull_request.user.login != 'dependabot[bot]'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         files: coverage/target/site/jacoco-aggregate/jacoco.xml
         flags: ${{ runner.os }}
@@ -97,3 +111,9 @@ jobs:
         path: |
           **/target/surefire-reports/
         if-no-files-found: ignore
+
+  sonar:
+    needs: test
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
