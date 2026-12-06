@@ -1,0 +1,36 @@
+name: SonarCloud issues
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Commit to inspect (defaults to the selected branch head)
+        required: false
+        type: string
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sonarcloud-issues-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: nbauma109/sonarcloud-issues-action@1b6d6c6881170e49acd45c2c8afa57e19e98c20f
+        id: sonarcloud
+        with:
+          publish-comment: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
+          commit-sha: ${{ inputs.commit_sha || github.event.pull_request.head.sha || github.sha }}
+      - name: Upload historical inventory
+        if: steps.sonarcloud.outputs.history-ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonarcloud-history
+          path: ${{ steps.sonarcloud.outputs.historical-inventory }}

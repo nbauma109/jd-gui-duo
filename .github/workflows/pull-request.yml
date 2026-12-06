@@ -1,0 +1,260 @@
+name: Pull request
+
+# The flow of a pull request: each job produces one condition, its success, and a job starts only
+# once all the conditions it needs are there.  The last one requests the Codex review.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    uses: ./.github/workflows/tests.yml
+    # The SonarQube Cloud analysis of the tests workflow needs SONAR_TOKEN.
+    secrets: inherit
+
+  packaging-changes:
+    name: Detect packaging changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      required: ${{ steps.paths.outputs.required }}
+    steps:
+      - name: Match packaging paths
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+
+          # The API answers now and then with a server error: try again before giving up.
+          for attempt in 1 2 3 4 5; do
+            if matches="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
+                --jq '.[] | .filename, (.previous_filename // empty) | select(startswith("assembler/") or startswith("packaging/") or . == ".github/workflows/packaging-tests.yml")')"; then
+              break
+            fi
+            if (( attempt == 5 )); then
+              echo "::error::The files of the pull request could not be listed."
+              exit 1
+            fi
+            sleep $(( attempt * 10 ))
+          done
+          if [[ -n "$matches" ]] || (( CHANGED_FILES > 3000 )); then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  packaging:
+    needs: packaging-changes
+    if: needs.packaging-changes.outputs.required == 'true'
+    uses: ./.github/workflows/packaging-tests.yml
+
+  jitpack:
+    uses: ./.github/workflows/jitpack.yml
+
+  sonarcloud-issues:
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/sonarcloud-issues.yml
+
+  # Codecov reports on its own, after the coverage job has uploaded to it.
+  codecov-gate:
+    name: Codecov gate
+    # Codecov and SonarQube Cloud do not report on Dependabot pull requests.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    needs: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      checks: read
+    steps:
+      - name: Wait for Codecov to pass the patch and the project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          for attempt in $(seq 1 40); do
+            results="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
+                --jq '.check_runs[] | select(.name == "codecov/patch" or .name == "codecov/project") | [.name, .status, .conclusion // "none"] | @tsv')"
+            if [[ "$(awk -F '\t' '$2 == "completed"' <<< "${results}" | cut -f 1 | sort -u | wc -l)" -eq 2 ]]; then
+              printf '%s\n' "${results}"
+              [[ -z "$(awk -F '\t' '$3 != "success"' <<< "${results}")" ]]
+              exit
+            fi
+
+            echo "Attempt ${attempt}: Codecov has not reported yet."
+            sleep 30
+          done
+          exit 1
+
+  # The tests workflow analyses the commit with SonarQube Cloud once its coverage reports are there:
+  # the check which carries the quality gate comes after the tests.
+  sonar-gate:
+    name: SonarCloud gate
+    needs: coverage
+    # SonarQube Cloud does not analyse Dependabot pull requests, nor those from forks (sonar.yml).
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      checks: read
+    steps:
+      - name: Wait for the analysis to pass the quality gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          for attempt in $(seq 1 40); do
+            result="$(gh api "repos/${REPOSITORY}/commits/${SHA}/check-runs?check_name=SonarCloud%20Code%20Analysis" \
+                --jq '.check_runs[] | select(.app.slug == "sonarqubecloud") | .status + " " + (.conclusion // "none")')"
+            if [[ "${result}" == completed* ]]; then
+              echo "${result}"
+              [[ "${result}" == "completed success" ]]
+              exit
+            fi
+
+            echo "Attempt ${attempt}: SonarQube Cloud has not reported yet."
+            sleep 30
+          done
+          exit 1
+
+      - name: Require that there is no open issue
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          issues="$(curl --fail --silent --show-error --retry 3 \
+              "https://sonarcloud.io/api/issues/search?componentKeys=${REPOSITORY/\//_}&pullRequest=${PULL_REQUEST}&issueStatuses=OPEN,CONFIRMED&ps=100")"
+          jq -r '.issues[] | "\(.component):\(.line) \(.rule) \(.message)"' <<< "${issues}"
+          jq --exit-status '.total == 0' <<< "${issues}" > /dev/null
+
+  # Resolving a thread starts nothing: rerun the failed jobs if that was all that was missing.
+  # The threads which a push addresses are resolved after it, and others may be opened while the
+  # checks run, so they are read once all the other checks are over, whatever their results.
+  review-threads:
+    name: Review threads gate
+    needs:
+      - coverage
+      - codecov-gate
+      - sonar-gate
+      - jitpack
+      - packaging-changes
+      - packaging
+      - sonarcloud-issues
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Require that every review thread is resolved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          unresolved="$(gh api graphql --paginate -F owner="${OWNER}" -F name="${REPOSITORY#*/}" -F number="${PULL_REQUEST}" \
+              -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      nodes { isResolved path comments(first: 1) { nodes { url } } }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .path + " " + .comments.nodes[0].url')"
+          printf '%s\n' "${unresolved}"
+          [[ -z "${unresolved}" ]]
+
+  codex-review:
+    name: Request Codex review
+    needs:
+      - coverage
+      - codecov-gate
+      - sonar-gate
+      - jitpack
+      - packaging-changes
+      - packaging
+      - sonarcloud-issues
+      - review-threads
+    if: >-
+      !cancelled() &&
+      needs.coverage.result == 'success' &&
+      needs.codecov-gate.result == 'success' &&
+      needs.sonar-gate.result == 'success' &&
+      needs.jitpack.result == 'success' &&
+      needs.sonarcloud-issues.result == 'success' &&
+      needs.packaging-changes.result == 'success' &&
+      (needs.packaging.result == 'success' ||
+       (needs.packaging.result == 'skipped' && needs.packaging-changes.outputs.required == 'false')) &&
+      needs.review-threads.result == 'success' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # Codex only reviews on request of an account connected to it, which the account of the
+      # workflow is not: the owner's token posts the request.
+      - name: Request the review
+        env:
+          GH_TOKEN: ${{ secrets.CODEX_GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::The CODEX_GITHUB_TOKEN secret is not set."
+            exit 1
+          fi
+
+          account="$(gh api user --jq .login)"
+          if [[ "${account}" != "${OWNER}" ]]; then
+            echo "::error::CODEX_GITHUB_TOKEN belongs to ${account}, not to ${OWNER}."
+            exit 1
+          fi
+
+          # Rerunning jobs must not pay for a second review of the same commit.
+          requested="$(gh api --paginate "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments?per_page=100" \
+              --jq ".[] | select(.user.login == env.OWNER and (.body | startswith(\"@codex review\")) and (.body | contains(\"${SHA:0:8}\"))) | .id")"
+          if [[ -n "${requested}" ]]; then
+            echo "A Codex review of ${SHA} was already requested."
+            exit 0
+          fi
+
+          gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="@codex review
+
+          All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
