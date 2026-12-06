@@ -15,7 +15,7 @@ permissions:
 jobs:
   jitpack:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Resolve revision
         id: revision
@@ -33,7 +33,11 @@ jobs:
           artifact="$base/jd-gui-duo/$VERSION/jd-gui-duo-$VERSION.pom"
           log="$base/$VERSION/build.log"
           result=0
-          curl --proto '=https' --fail --silent --show-error --location --max-time 900 "$artifact" -o jitpack-publication.pom || result=$?
+          # JitPack builds on the first request and answers with an error if the build takes longer
+          # than it waits, while the build goes on: ask again until the publication is there.
+          curl --proto '=https' --fail --silent --show-error --location --max-time 420 \
+              --retry 40 --retry-all-errors --retry-delay 20 --retry-max-time 1000 \
+              "$artifact" -o jitpack-publication.pom || result=$?
           curl --proto '=https' --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 10 --max-time 60 "$log" 2>&1 | tee jitpack-build.log
           exit "$result"
 

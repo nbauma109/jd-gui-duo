@@ -37,8 +37,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          matches="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
-              --jq '.[] | .filename, (.previous_filename // empty) | select(startswith("assembler/") or startswith("packaging/") or . == ".github/workflows/packaging-tests.yml")')"
+          # The API answers now and then with a server error: try again before giving up.
+          for attempt in 1 2 3 4 5; do
+            if matches="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
+                --jq '.[] | .filename, (.previous_filename // empty) | select(startswith("assembler/") or startswith("packaging/") or . == ".github/workflows/packaging-tests.yml")')"; then
+              break
+            fi
+            if (( attempt == 5 )); then
+              echo "::error::The files of the pull request could not be listed."
+              exit 1
+            fi
+            sleep $(( attempt * 10 ))
+          done
           if [[ -n "$matches" ]] || (( CHANGED_FILES > 3000 )); then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
