@@ -1,0 +1,61 @@
+name: Update pull requests
+
+# Brings the open pull requests up to date with the default branch.
+#
+# A Dependabot pull request is left to Dependabot, which is asked to rebase it.  Any other pull
+# request gets the default branch merged into its branch: a comment links the merge commit, or,
+# if the merge conflicts, lists the files in conflict.
+#
+# A push made with the token of a workflow starts no workflow, so the workflows which merge a pull
+# request (merge.yml and dependabot-auto-merge.yml) start this one themselves.  It also runs on
+# any other push to the default branch, and on demand.
+#
+# Neither the merge nor the comment may be made with the token of a workflow: the push of the
+# merge would start none of the checks of the pull request, and Dependabot answers the commands of
+# users only.  PAT_TOKEN, the token of the owner, makes both (it needs the scopes "repo" and, for
+# the merges which bring workflow files of the default branch into a branch, "workflow").
+#
+# A pull request whose checks have all passed is left alone: it is about to be merged, or waits for
+# its Codex review, and an update would only start its checks and its review over.
+#
+# No code of a pull request is run: the script, which is the one of the default branch, only
+# merges, with the API of GitHub, and reads the names of the files in conflict.  A pull request labelled "hold", or from a fork, is left alone.
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Number of the only pull request to update (all of them if empty)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# A run scans every pull request, so one waiting run is enough.
+concurrency:
+  group: update-pull-requests
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Update the open pull requests
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ONLY: ${{ inputs.pull_request }}
+          SERVER: ${{ github.server_url }}
+        run: bash .github/scripts/update-pull-requests.sh
