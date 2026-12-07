@@ -55,8 +55,8 @@ jobs:
           -OutputInstaller "assembler\target\jd-gui-duo-windows-${{ steps.release.outputs.value }}-setup.exe" `
           -AppVersion "${{ steps.release.outputs.value }}"
     - name: Create release
-      # The fork of marvinpinto/action-automatic-releases, identical to its "latest" tag, pinned to a commit
-      uses: "nbauma109/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1"
+      # The fork of marvinpinto/action-automatic-releases, rewritten in bash, which also formats the release notes
+      uses: "nbauma109/action-automatic-releases@v1"
       with:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
@@ -70,6 +70,5 @@ jobs:
         $tag = "${{ steps.release.outputs.tag }}"
         $repo = "${{ github.repository }}"
 
-        gh workflow run rewrite-release-notes.yml --repo $repo
         gh workflow run crosspost.yml --repo $repo -f tag=$tag
         gh workflow run sign-windows-with-signpath.yml --repo $repo -f ref=$tag -f signing_policy_slug=release-signing
