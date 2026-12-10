@@ -1,0 +1,131 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Keeps the settings of the CodeRabbit UI for everything which is not set here.
+# Inheritance | Use parent settings for any values not defined here. Inheritance only propagates
+# upward if enabled at each level.
+# Default: false
+inheritance: true
+reviews:
+  # Set the review profile: quiet for only the most important feedback, chill for balanced feedback,
+  # assertive for more feedback (which may feel nitpicky).
+  # Default: chill
+  profile: quiet
+  auto_review:
+    # Automatic Review | Review PRs automatically.
+    # Default: true
+    enabled: false
+  # Generate a high-level summary of the changes in the PR description or walkthrough.
+  # Default: true
+  high_level_summary: false
+  # Post review status messages (e.g., when a review is skipped) in the walkthrough summary comment.
+  # Default: true
+  review_status: false
+  # Post review information such as the configuration used, reviewed commits, and skipped files.
+  # Default: true
+  review_info: true
+  # Include a summary of the changed files in the walkthrough.
+  # Default: true
+  changed_files_summary: false
+  # Include sequence diagrams in the walkthrough.
+  # Default: true
+  sequence_diagrams: false
+  # Include an estimated code review effort in the walkthrough.
+  # Default: true
+  estimate_code_review_effort: false
+  # Include an assessment of how well the changes address linked issues in the walkthrough.
+  # Default: true
+  assess_linked_issues: false
+  # Include potentially related issues in the walkthrough.
+  # Default: true
+  related_issues: false
+  # Related PRs | Include potentially related PRs in the walkthrough.
+  # Default: true
+  related_prs: false
+  # Suggest labels based on the changes, and include them in the walkthrough.
+  # Default: true
+  suggested_labels: false
+  # Suggest reviewers based on the changes, and include them in the walkthrough.
+  # Default: true
+  suggested_reviewers: false
+  # Post a fortune message while the review is running.
+  # Default: true
+  in_progress_fortune: false
+  # Generate a poem in the walkthrough comment.
+  # Default: false
+  poem: false
+  # Prompt for Coding Agents | Include the '🤖 Prompt for Coding Agents' section in inline review
+  # comments to provide codegen instructions for AI agents.
+  # Default: true
+  enable_prompt_for_ai_agents: false
+  finishing_touches:
+    unit_tests:
+      # Unit Tests | Generate unit tests for changes in PRs.
+      # Default: true
+      enabled: false
+    simplify:
+      # Simplify | Enable the simplify finishing touch (trigger via the ✨ Simplify code checkbox).
+      # CodeRabbit reviews changed code for reuse, quality, and efficiency, then applies targeted
+      # improvements.
+      # Default: false
+      enabled: false
+    autofix:
+      # Fix comments | Enable the Fix comments finishing touch (trigger via the 🪄 Fix comments
+      # checkbox under review comments or the `@coderabbitai fix comments` command). When disabled,
+      # the Fix comments checkboxes are hidden, the command is removed from help, and CodeRabbit
+      # declines one-off repair requests using `@coderabbitai fix comments` or the compatibility
+      # aliases `fix-comments`, `fix`, `autofix`, `auto-fix`, and `auto fix`, with or without
+      # `stacked pr`.
+      # Default: true
+      enabled: false
+    fix_ci:
+      # Fix Failing CI | Enable the fix-ci finishing touch on GitHub and Azure DevOps; requires a
+      # Team plan. When CI failures are attributed to the current pull request, Finishing Touches
+      # offers the delivery modes supported by the repository. Where both modes are available, it
+      # offers mutually exclusive stacked-pull-request and direct-commit options; where
+      # stacked-pull-request delivery is unavailable but direct commits are supported, it offers
+      # direct commit only. The `@coderabbitai fix-ci` command requests a stacked pull request by
+      # default, but commits in place on a CodeRabbit-authored pull request to avoid creating
+      # another stacked pull request. Use `@coderabbitai fix-ci commit` to request a direct commit.
+      # When disabled, both commands are removed from help and CodeRabbit declines fix-ci requests.
+      # Default: true
+      enabled: false
+    resolve_merge_conflict:
+      # Resolve Merge Conflicts | Enable the merge-conflict resolver (trigger via `@coderabbitai
+      # resolve merge conflict`). CodeRabbit analyzes the intent behind both sides of a conflict and
+      # commits a resolution to your branch. When disabled, the command is removed from help and
+      # CodeRabbit declines resolution requests. Available on GitHub and GitLab; requires a Team
+      # plan.
+      # Default: true
+      enabled: false
+  pre_merge_checks:
+    title:
+      # Mode | Enforcement level: `off` disables the check, `warning` posts a warning, and `error`
+      # requires resolution before merging. If the request-changes workflow is enabled, `error` can
+      # block the PR until the check passes.
+      # Default: warning
+      mode: "off"
+    description:
+      # Mode | Enforcement level: `off` disables the check, `warning` posts a warning, and `error`
+      # requires resolution before merging. If the request-changes workflow is enabled, `error` can
+      # block the PR until the check passes.
+      # Default: warning
+      mode: "off"
+    issue_assessment:
+      # Mode | Enforcement level: `off` disables the check, `warning` posts a warning, and `error`
+      # requires resolution before merging. If the request-changes workflow is enabled, `error` can
+      # block the PR until the check passes.
+      # Default: warning
+      mode: "off"
+chat:
+  # Generate art in chat responses (ASCII or emoji).
+  # Default: true
+  art: false
+issue_enrichment:
+  auto_enrich:
+    # Automatic Issue Enrichment | Analyze and enrich issues with additional context (related code,
+    # potential solutions, complexity assessment).
+    # Default: false
+    enabled: false
+  planning:
+    # Issue Planning | Generate an implementation plan for issues (early preview).
+    # Default: true
+    enabled: false
