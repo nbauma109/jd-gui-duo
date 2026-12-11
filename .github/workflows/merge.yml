@@ -1,7 +1,9 @@
 name: Merge
 
-# Merges a pull request once Codex has found no major issue in its head and every check of that
-# head has passed, then deletes its branch: see https://github.com/nbauma109/ci/tree/main/merge
+# Merges a pull request once Codex has found no major issue in its head, or Sourcery or CodeRabbit
+# has approved it, and every check of that head has passed, then deletes its branch.  Before that,
+# hands the review over when a reviewer cannot do it: see https://github.com/nbauma109/ci
+# (review-fallback and merge).  review-relay.yml starts it for an approval.
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
 # checked out or run.  A pull request labelled "hold" is left alone.  The secret PAT_TOKEN merges
@@ -9,6 +11,9 @@ name: Merge
 on:
   issue_comment:
     types: [ created ]
+  # A reviewer at its limit may say so in its check only.
+  check_run:
+    types: [ completed ]
   workflow_dispatch:
     inputs:
       pull_request:
@@ -19,17 +24,27 @@ on:
 permissions: {}
 
 concurrency:
-  group: merge-${{ github.event.issue.number || inputs.pull_request }}
+  group: merge-${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
   cancel-in-progress: false
 
 jobs:
   merge:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      (github.event.check_run.pull_requests[0] &&
+       ((github.event.check_run.app.slug == 'sourcery-ai' &&
+         contains(github.event.check_run.output.summary, 'reached its review limit')) ||
+        (github.event.check_run.app.slug == 'coderabbitai' &&
+         contains(github.event.check_run.output.title, 'Review rate limited')))) ||
       (github.event.issue.pull_request &&
-       github.event.comment.user.login == 'chatgpt-codex-connector[bot]' &&
-       contains(github.event.comment.body, '<!-- codex-review-receipt:v1 -->') &&
-       contains(github.event.comment.body, 'find any major issues'))
+       ((github.event.comment.user.login == 'chatgpt-codex-connector[bot]' &&
+         ((contains(github.event.comment.body, '<!-- codex-review-receipt:v1 -->') &&
+           contains(github.event.comment.body, 'find any major issues')) ||
+          startsWith(github.event.comment.body, 'You have reached your Codex usage limits'))) ||
+        (github.event.comment.user.login == 'sourcery-ai[bot]' &&
+         startsWith(github.event.comment.body, 'Sorry')) ||
+        (github.event.comment.user.login == 'coderabbitai[bot]' &&
+         contains(github.event.comment.body, 'Review limit reached'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -40,9 +55,14 @@ jobs:
       pull-requests: write
       statuses: read
     steps:
+      - uses: nbauma109/ci/review-fallback@v1
+        with:
+          pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
+          request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
+
       - uses: nbauma109/ci/merge@v1
         with:
-          pull-request: ${{ github.event.issue.number || inputs.pull_request }}
+          pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
           delete-branch: true
           # A merge made with the token of a workflow starts no workflow.
