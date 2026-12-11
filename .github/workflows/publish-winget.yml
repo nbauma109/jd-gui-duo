@@ -155,10 +155,11 @@ jobs:
 
           $releaseDate = ([DateTimeOffset]::Parse($release.publishedAt)).ToString('yyyy-MM-dd')
 
-          $releaseNotes = if ([string]::IsNullOrWhiteSpace($release.body)) {
+          $notes = ([string]$release.body).Trim()
+          $releaseNotes = if (-not $notes -or $notes.Length -gt 10000) {
             "Release details are available at $releaseNotesUrl"
           } else {
-            $release.body.Trim()
+            $notes
           }
 
           $manifestRoot = Join-Path $PWD "dist\winget"
