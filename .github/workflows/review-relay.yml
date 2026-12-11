@@ -1,0 +1,33 @@
+name: Review relay
+
+# A review starts no workflow of the default branch, so this one starts merge.yml there for the
+# reviews which matter: an approval, or a refusal of Sourcery.  merge.yml checks everything itself.
+on:
+  pull_request_review:
+    types: [ submitted ]
+
+permissions: {}
+
+jobs:
+  relay:
+    # merge.yml does not wait for the check of this name.
+    name: Relay the review
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event.review.state == 'approved' &&
+        (github.event.review.user.login == 'sourcery-ai[bot]' ||
+         github.event.review.user.login == 'coderabbitai[bot]')) ||
+       (github.event.review.user.login == 'sourcery-ai[bot]' &&
+        (startsWith(github.event.review.body, 'Sorry') ||
+         startsWith(github.event.review.body, 'Hey - I''ve reviewed your changes and they look great!'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: gh workflow run merge.yml --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pull_request="${PULL_REQUEST}"
