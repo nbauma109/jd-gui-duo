@@ -37,6 +37,9 @@ jobs:
         java-version: '25'
         distribution: 'temurin'
         cache: maven
+    - name: Resolve from the Google mirror before Maven Central
+      shell: bash
+      run: mkdir -p "$HOME/.m2" && cp .github/maven-settings.xml "$HOME/.m2/settings.xml"
     - name: Build with Maven
       run: mvn --no-transfer-progress -B package
     - name: Install Inno Setup

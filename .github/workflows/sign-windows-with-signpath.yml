@@ -111,6 +111,10 @@ jobs:
           distribution: temurin
           cache: maven
 
+      - name: Resolve from the Google mirror before Maven Central
+        shell: bash
+        run: mkdir -p "$HOME/.m2" && cp workflow-tools/.github/maven-settings.xml "$HOME/.m2/settings.xml"
+
       - name: Build with Maven
         shell: pwsh
         working-directory: source

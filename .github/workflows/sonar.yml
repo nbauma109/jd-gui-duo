@@ -35,6 +35,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Resolve from the Google mirror before Maven Central
+        shell: bash
+        run: mkdir -p "$HOME/.m2" && cp .github/maven-settings.xml "$HOME/.m2/settings.xml"
       - name: Cache SonarQube Cloud packages
         uses: actions/cache@v6
         with:
