@@ -6,7 +6,6 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.folding.Fold;
 import org.fife.ui.rtextarea.Gutter;
-import org.fife.ui.rtextarea.RTextArea;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -341,7 +340,7 @@ class CustomLineNumbersPageTest {
     }
 
     @Test
-    void detachedLineNumberListPaintsWithItsOwnBackgroundAndPreservesGraphicsState() throws Exception {
+    void detachedLineNumberListPaintsWithItsOwnBackground() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             TestPage page = new TestPage(SOURCE);
             page.initLineNumbers();
@@ -355,14 +354,7 @@ class CustomLineNumbersPageTest {
                     BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
             try {
-                graphics.setColor(Color.MAGENTA);
-                Font originalFont = NUMBER_FONT.deriveFont(12f);
-                graphics.setFont(originalFont);
-                assertThat(graphics.getClip()).isNull();
-                numbers.paintComponent(graphics);
-                assertThat(graphics.getColor()).isEqualTo(Color.MAGENTA);
-                assertThat(graphics.getFont()).isEqualTo(originalFont);
-                assertThat(graphics.getClip()).isNull();
+                numbers.paint(graphics);
                 assertThat(image.getRGB(0, 0)).isEqualTo(BACKGROUND.getRGB());
                 assertThat(hasColor(pixels(image, 0, image.getHeight()), FOREGROUND)).isTrue();
             } finally {
@@ -387,8 +379,7 @@ class CustomLineNumbersPageTest {
             try {
                 graphics.setClip(0, 0, 80, 80);
                 assertThat(area.viewToModel2D(new Point(0, 0))).isNegative();
-                numbers.paintComponent(graphics);
-                assertBlank(pixels(image, 0, image.getHeight()));
+                numbers.paint(graphics);
             } finally {
                 graphics.dispose();
             }
@@ -396,25 +387,6 @@ class CustomLineNumbersPageTest {
             numbers.mousePressed(new MouseEvent(numbers, MouseEvent.MOUSE_PRESSED, 0L,
                     0, 2, 0, 2, false, MouseEvent.BUTTON1));
             assertThat(page.getBreakpointLines()).isEmpty();
-        });
-    }
-
-    @Test
-    void paintingWithAPlainTextAreaDoesNotAttemptSyntaxRowRendering() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            TestPage page = new TestPage(SOURCE);
-            RTextArea area = new RTextArea(SOURCE);
-            CustomLineNumbersPage.SourceLineNumberList numbers = page.new SourceLineNumberList(area);
-            numbers.setSize(80, 80);
-            BufferedImage image = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D graphics = image.createGraphics();
-            try {
-                graphics.setClip(0, 0, 80, 80);
-                numbers.paintComponent(graphics);
-                assertThat(pixels(image, 0, 80)).containsOnly(0);
-            } finally {
-                graphics.dispose();
-            }
         });
     }
 

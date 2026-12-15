@@ -10,9 +10,7 @@ package org.jd.gui.view.component;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaEditorKit;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaUI;
-import org.fife.ui.rsyntaxtextarea.RSyntaxUtilities;
-import org.fife.ui.rsyntaxtextarea.folding.FoldManager;
-import org.fife.ui.rtextarea.Gutter;
+import org.fife.ui.rtextarea.LineNumberFormatter;
 import org.fife.ui.rtextarea.LineNumberList;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextAreaUI;
@@ -21,11 +19,9 @@ import org.jd.gui.util.KeyBindings;
 import org.jd.gui.util.ThemeUtil;
 
 import java.awt.Color;
-import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Point;
@@ -35,7 +31,6 @@ import java.awt.event.MouseEvent;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 import javax.swing.ImageIcon;
@@ -70,6 +65,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     private int maxLineNumber;
     private int maximumMappedLineNumber;
     private boolean mappedLineNumberWidthDirty;
+    private transient SourceLineNumberList sourceLineNumberList;
     private final Set<Integer> breakpointLineNumbers = new HashSet<>();
 
     private final transient API debugApi;
@@ -81,6 +77,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     protected CustomLineNumbersPage(API api) {
     	super(api);
         this.debugApi = api;
+        scrollPane.getGutter().setLineNumberFormatter(new SourceLineNumberFormatter());
         textArea.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
@@ -254,7 +251,9 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     private void lineNumbersChanged() {
         if (!mappedLineNumberWidthDirty) {
             mappedLineNumberWidthDirty = true;
-            scrollPane.getGutter().revalidate();
+            if (sourceLineNumberList != null) {
+                sourceLineNumberList.refreshLayout();
+            }
         }
         scrollPane.getGutter().repaint();
     }
@@ -479,11 +478,11 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
      */
     public class SourceLineNumberList extends LineNumberList {
         private static final long serialVersionUID = 1L;
-        private static final int MARKER_WIDTH = 24;
-        private final transient Map<?, ?> antiAliasHints = RSyntaxUtilities.getDesktopAntiAliasHints();
+        static final int MARKER_WIDTH = 24;
 
         public SourceLineNumberList(RTextArea textArea) {
             super(textArea, null);
+            sourceLineNumberList = this;
         }
 
         @Override
@@ -508,67 +507,19 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
             }
         }
 
+        /** Recalculates the gutter width after the line number mapping changed. */
+        void refreshLayout() {
+            refreshLineNumberLayout();
+        }
+
         @Override
-        protected void paintComponent(Graphics g) {
-            if (!(textArea instanceof RSyntaxTextArea area)) {
-                return;
-            }
-            Graphics2D graphics = (Graphics2D) g.create();
-            try {
-                Rectangle clip = graphics.getClipBounds();
-                if (clip == null) {
-                    clip = getVisibleRect();
-                }
-                Gutter gutter = getGutter();
-                Color background = getBackground();
-                if (gutter != null) {
-                    background = gutter.getBackground();
-                }
-                graphics.setColor(background);
-                graphics.fillRect(0, clip.y, getWidth(), clip.height);
-                graphics.setFont(getFont());
-                if (antiAliasHints != null) {
-                    graphics.addRenderingHints(antiAliasHints);
-                }
-                paintVisibleLineNumbers(graphics, area, clip);
-            } finally {
-                graphics.dispose();
-            }
-        }
-
-        private void paintVisibleLineNumbers(Graphics2D graphics, RSyntaxTextArea area, Rectangle clip) {
-            int offset = area.viewToModel2D(new Point(0, clip.y));
-            if (offset < 0) {
-                return;
-            }
-            FontMetrics metrics = graphics.getFontMetrics();
-            int right = getWidth();
-            if (!area.isCodeFoldingEnabled()) {
-                right -= 4;
-            }
-            int ascent = area.getMaxAscent();
-            int bottom = clip.y + clip.height;
-            FoldManager foldManager = area.getFoldManager();
-            try {
-                int line = area.getLineOfOffset(offset);
-                while (line >= 0) {
-                    int y = area.yForLine(line);
-                    if (y < 0 || y >= bottom) {
-                        break;
-                    }
-                    paintLineNumber(graphics, metrics, right, y + ascent, line + 1);
-                    line = foldManager.getVisibleLineBelow(line);
-                }
-            } catch (BadLocationException _) {
-                // The document may have changed before painting.
-            }
-        }
-
-        protected void paintLineNumber(Graphics g, FontMetrics metrics, int x, int y, int lineNumber) {
+        protected void paintLineNumber(Graphics g, int line, int x, int y, boolean leftToRight) {
+            int lineNumber = line + getLineNumberingStartIndex();
             int originalLineNumber = getSourceLineNumber(lineNumber);
 
             if (originalLineNumber != 0) {
-                String number = Integer.toString(originalLineNumber);
+                FontMetrics metrics = g.getFontMetrics();
+                String number = getLineNumberFormatter().format(lineNumber);
                 int strWidth = metrics.stringWidth(number);
                 if (isBreakpointLineNumber(originalLineNumber)) {
                     paintBreakpointMarker(g, metrics, y);
@@ -607,31 +558,32 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
             int[] py = {mid - ah / 2, mid, mid + ah / 2};
             g.fillPolygon(px, py, 3);
         }
+    }
 
-        private int getMaximumDisplayedLineNumber() {
-            if (lineNumberMap == null) {
-                return CustomLineNumbersPage.this.textArea.getLineCount();
+    private int getMaximumDisplayedLineNumber(int lineCount) {
+        if (lineNumberMap == null) {
+            return lineCount;
+        }
+        if (mappedLineNumberWidthDirty) {
+            maximumMappedLineNumber = 0;
+            for (int lineNumber : lineNumberMap) {
+                maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
             }
-            if (mappedLineNumberWidthDirty) {
-                maximumMappedLineNumber = 0;
-                for (int lineNumber : lineNumberMap) {
-                    maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
-                }
-                mappedLineNumberWidthDirty = false;
-            }
-            return maximumMappedLineNumber;
+            mappedLineNumberWidthDirty = false;
+        }
+        return maximumMappedLineNumber;
+    }
+
+    private final class SourceLineNumberFormatter implements LineNumberFormatter {
+        @Override
+        public String format(int lineNumber) {
+            return Integer.toString(getSourceLineNumber(lineNumber));
         }
 
         @Override
-        public Dimension getPreferredSize() {
-            Dimension size = super.getPreferredSize();
-            Font font = getFont();
-            if (font != null && textArea != null) {
-                FontMetrics metrics = getFontMetrics(font);
-                int digits = Integer.toString(getMaximumDisplayedLineNumber()).length();
-                size.width = metrics.charWidth('9') * digits + MARKER_WIDTH;
-            }
-            return size;
+        public int getMaxLength(int maxLineNumber) {
+            // Leave room for the debugger markers, which are drawn left of the numbers.
+            return Integer.toString(getMaximumDisplayedLineNumber(maxLineNumber)).length() + SourceLineNumberList.MARKER_WIDTH / 8;
         }
     }
 }
