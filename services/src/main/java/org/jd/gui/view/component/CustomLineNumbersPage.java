@@ -19,7 +19,6 @@ import org.jd.gui.util.KeyBindings;
 import org.jd.gui.util.ThemeUtil;
 
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Image;
@@ -46,7 +45,6 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     private static final Color EXECUTION_LINE_COLOR = new Color(0xC6, 0xDB, 0xAE); // Eclipse execution line #C6DBAE
     private Color errorForeground = Color.RED;
     private boolean showMisalignment = true;
-    private int currentExecutionLine;       // source line number, 0 = none
     private int currentExecutionTextAreaLine; // text-area line number, 0 = none
     private transient Object lineHighlightTag;
 
@@ -298,7 +296,6 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     }
 
     public void setCurrentExecutionLine(int sourceLineNumber) {
-        currentExecutionLine = sourceLineNumber;
         // Remove previous line highlight
         if (lineHighlightTag != null) {
             textArea.removeLineHighlight(lineHighlightTag);
@@ -558,24 +555,24 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
         }
     }
 
-    private int getMaximumDisplayedLineNumber(int lineCount) {
-        if (lineNumberMap == null) {
-            return lineCount;
-        }
-        if (mappedLineNumberWidthDirty) {
-            maximumMappedLineNumber = 0;
-            for (int lineNumber : lineNumberMap) {
-                maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
-            }
-            mappedLineNumberWidthDirty = false;
-        }
-        return maximumMappedLineNumber;
-    }
-
     private final class SourceLineNumberFormatter implements LineNumberFormatter {
         @Override
         public String format(int lineNumber) {
             return Integer.toString(getSourceLineNumber(lineNumber));
+        }
+
+        private int getMaximumDisplayedLineNumber(int lineCount) {
+            if (lineNumberMap == null) {
+                return lineCount;
+            }
+            if (mappedLineNumberWidthDirty) {
+                maximumMappedLineNumber = 0;
+                for (int lineNumber : lineNumberMap) {
+                    maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
+                }
+                mappedLineNumberWidthDirty = false;
+            }
+            return maximumMappedLineNumber;
         }
 
         @Override
