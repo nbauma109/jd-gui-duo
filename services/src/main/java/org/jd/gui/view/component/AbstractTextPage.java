@@ -192,7 +192,9 @@ public class AbstractTextPage extends JPanel implements LineNumberNavigable, Con
     }
 
     protected void setText(String text) {
-        textArea.setText(text);
+        // RSyntaxTextArea 4.1.0 lexers fail with "could not match input" on a carriage return. Blank it out rather
+        // than strip it, because hyperlink and declaration offsets were computed on the text with its carriage returns.
+        textArea.setText(text.indexOf('\r') >= 0 ? text.replace('\r', ' ') : text);
         textArea.setCaretPosition(0);
     }
 
