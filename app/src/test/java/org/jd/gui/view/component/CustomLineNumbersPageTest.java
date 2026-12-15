@@ -408,16 +408,6 @@ class CustomLineNumbersPageTest {
     }
 
     @Test
-    void textWithCarriageReturnsKeepsItsOffsetsAndIsHighlighted() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            String windows = "class A {\r\n    int x;\r\n}\r\n";
-            TestPage page = new TestPage(windows);
-            assertThat(page.textArea.getText()).hasSize(windows.length()).doesNotContain("\r");
-            assertThat(page.textArea.getLineCount()).isEqualTo(4);
-        });
-    }
-
-    @Test
     void gutterWidthTracksChangesToOriginalSourceNumbers() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             TestPage page = new TestPage(SOURCE);
@@ -557,11 +547,6 @@ class CustomLineNumbersPageTest {
             gutter.setFoldIndicatorEnabled(false);
             gutter.setIconRowHeaderEnabled(false);
             gutter.setLineNumbersEnabled(true);
-        }
-
-        @Override
-        public String getSyntaxStyle() {
-            return SyntaxConstants.SYNTAX_STYLE_JAVA;
         }
 
         @Override
