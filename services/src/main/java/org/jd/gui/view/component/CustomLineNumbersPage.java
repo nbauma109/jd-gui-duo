@@ -251,9 +251,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     private void lineNumbersChanged() {
         if (!mappedLineNumberWidthDirty) {
             mappedLineNumberWidthDirty = true;
-            if (sourceLineNumberList != null) {
-                sourceLineNumberList.refreshLayout();
-            }
+            sourceLineNumberList.refreshLayout();
         }
         scrollPane.getGutter().repaint();
     }
