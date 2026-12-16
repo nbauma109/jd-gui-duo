@@ -242,6 +242,14 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     }
 
     @Override
+    protected void setText(String text) {
+        // RSyntaxTextArea 4.1.0 lexers fail with "could not match input" on a carriage return, which some decompilers
+        // emit on Windows. Blank it out rather than strip it, because the hyperlink and declaration offsets were
+        // computed on the text with its carriage returns.
+        super.setText(text.indexOf('\r') >= 0 ? text.replace('\r', ' ') : text);
+    }
+
+    @Override
     public String getSyntaxStyle() {
         return SyntaxConstants.SYNTAX_STYLE_JAVA;
     }
