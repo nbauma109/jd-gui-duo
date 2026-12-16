@@ -63,6 +63,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     private int maxLineNumber;
     private int maximumMappedLineNumber;
     private boolean mappedLineNumberWidthDirty;
+    private int laidOutDigits;
     private transient SourceLineNumberList sourceLineNumberList;
     private final Set<Integer> breakpointLineNumbers = new HashSet<>();
 
@@ -227,6 +228,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
             for (int i=1; i<=maxLineNumber; i++) {
                 lineNumberMap[i] = i;
             }
+            mappedLineNumberWidthDirty = true;
             lineNumbersChanged();
         }
     }
@@ -234,7 +236,13 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     protected void setLineNumber(int textAreaLineNumber, int originalLineNumber) {
         if (originalLineNumber > 0) {
             setMaxLineNumber(textAreaLineNumber);
+            int previousLineNumber = lineNumberMap[textAreaLineNumber];
             lineNumberMap[textAreaLineNumber] = originalLineNumber;
+            if (originalLineNumber > maximumMappedLineNumber) {
+                maximumMappedLineNumber = originalLineNumber;
+            } else if (previousLineNumber == maximumMappedLineNumber && originalLineNumber < previousLineNumber) {
+                mappedLineNumberWidthDirty = true;
+            }
             lineNumbersChanged();
         }
     }
@@ -242,16 +250,33 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
     protected void clearLineNumbers() {
         if (lineNumberMap != null) {
             Arrays.fill(lineNumberMap, 0);
+            mappedLineNumberWidthDirty = true;
             lineNumbersChanged();
         }
     }
 
+    /**
+     * The gutter layout only depends on the number of digits of the greatest source line number, so it is refreshed
+     * when that changes, rather than for each of the mappings which populate a large class.
+     */
     private void lineNumbersChanged() {
-        if (!mappedLineNumberWidthDirty) {
-            mappedLineNumberWidthDirty = true;
+        int digits = Integer.toString(getMaximumMappedLineNumber()).length();
+        if (digits != laidOutDigits) {
+            laidOutDigits = digits;
             sourceLineNumberList.refreshLayout();
         }
         scrollPane.getGutter().repaint();
+    }
+
+    private int getMaximumMappedLineNumber() {
+        if (mappedLineNumberWidthDirty) {
+            maximumMappedLineNumber = 0;
+            for (int lineNumber : lineNumberMap) {
+                maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
+            }
+            mappedLineNumberWidthDirty = false;
+        }
+        return maximumMappedLineNumber;
     }
 
     public int getMaximumSourceLineNumber() { return maxLineNumber; }
@@ -562,17 +587,7 @@ public abstract class CustomLineNumbersPage extends HyperlinkPage {
         }
 
         private int getMaximumDisplayedLineNumber(int lineCount) {
-            if (lineNumberMap == null) {
-                return lineCount;
-            }
-            if (mappedLineNumberWidthDirty) {
-                maximumMappedLineNumber = 0;
-                for (int lineNumber : lineNumberMap) {
-                    maximumMappedLineNumber = Math.max(maximumMappedLineNumber, lineNumber);
-                }
-                mappedLineNumberWidthDirty = false;
-            }
-            return maximumMappedLineNumber;
+            return lineNumberMap == null ? lineCount : getMaximumMappedLineNumber();
         }
 
         @Override
