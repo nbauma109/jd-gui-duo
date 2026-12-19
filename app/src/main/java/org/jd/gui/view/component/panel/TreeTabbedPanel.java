@@ -239,7 +239,7 @@ public class TreeTabbedPanel<T extends DefaultMutableTreeNode & ContainerEntryGe
         INSTANCES.put(this, null);
     }
 
-    DockablePanel getExplorerDock() {
+    public DockablePanel getExplorerDock() {
         return explorerDock;
     }
 

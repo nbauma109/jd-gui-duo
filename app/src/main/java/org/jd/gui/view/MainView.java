@@ -467,6 +467,10 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                 }
             });
             menu.add(showExplorerAction);
+            JMenu explorerDockMenu = DockablePanel.createDockMenu("Dock Explorer Panel", () ->
+                    mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> treePanel ? treePanel.getExplorerDock() : null);
+            explorerDockMenu.setEnabled(false);
+            menu.add(explorerDockMenu);
             menu = new JMenu("Search");
             menuBar.add(menu);
             menu.add(searchAction);
@@ -488,6 +492,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             menu.add(inspectAction);
             menu.addSeparator();
             menu.add(newAction("Show Debug Panel", true, e -> debugPanelDock.showPanel()));
+            menu.add(DockablePanel.createDockMenu("Dock Debug Panel", () -> debugPanelDock));
             menu = new JMenu("Help");
             menuBar.add(menu);
             if (browser) {
@@ -595,7 +600,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                     closeAction.setEnabled(enabled);
                     openTypeAction.setEnabled(enabled);
                     searchAction.setEnabled(enabled);
-                    showExplorerAction.setEnabled(mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?>);
+                    boolean hasExplorer = mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?>;
+                    showExplorerAction.setEnabled(hasExplorer);
+                    explorerDockMenu.setEnabled(hasExplorer);
                     saveAllSourcesAction.setEnabled(mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof SourcesSavable);
 
                     if (tabCount < lastTabCount) {

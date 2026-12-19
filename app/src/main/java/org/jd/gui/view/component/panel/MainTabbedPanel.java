@@ -34,6 +34,7 @@ import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.UIManager;
 
 import de.cismet.custom.visualdiff.PlatformService;
 
@@ -155,8 +156,17 @@ public class MainTabbedPanel<T extends JComponent & UriGettable> extends TabbedP
     int tabChromeExtent(boolean horizontal) {
         Insets outer = getInsets();
         Insets tabs = tabbedPane.getInsets();
+        Insets content = UIManager.getInsets("TabbedPane.contentBorderInsets");
+        if (content == null) {
+            content = new Insets(0, 0, 0, 0);
+        }
+        Component page = tabbedPane.getSelectedComponent();
         if (horizontal) {
-            return outer.left + outer.right + tabs.left + tabs.right;
+            int padding = tabs.left + tabs.right + content.left + content.right;
+            if (page != null && page.getWidth() > 0) {
+                padding = Math.max(padding, tabbedPane.getWidth() - page.getWidth());
+            }
+            return outer.left + outer.right + padding;
         }
         int selected = tabbedPane.getSelectedIndex();
         Component tab = selected < 0 ? null : tabbedPane.getTabComponentAt(selected);
@@ -168,7 +178,11 @@ public class MainTabbedPanel<T extends JComponent & UriGettable> extends TabbedP
                 tabHeight = Math.max(tabHeight, bounds.y + bounds.height);
             }
         }
-        return outer.top + outer.bottom + tabs.top + tabs.bottom + tabHeight;
+        int padding = tabs.top + tabs.bottom + content.top + content.bottom + tabHeight;
+        if (page != null && page.getHeight() > 0) {
+            padding = Math.max(padding, tabbedPane.getHeight() - page.getHeight());
+        }
+        return outer.top + outer.bottom + padding;
     }
 
     public List<T> getPages() {

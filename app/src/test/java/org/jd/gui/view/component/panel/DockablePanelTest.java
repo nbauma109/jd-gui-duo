@@ -29,6 +29,8 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.JRadioButtonMenuItem;
@@ -260,6 +262,42 @@ class DockablePanelTest {
         });
     }
 
+    @Test
+    void expandedVerticalDocksRemainVisibleInAShortWindow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            NestedFixture fixture = new NestedFixture(false, false);
+            fixture.layout(1000, 128);
+            fixture.debug.showPanel();
+            Map<String, String> saved = Map.copyOf(fixture.preferences);
+            for (int height : List.of(128, 96, 160)) {
+                fixture.layout(1000, height);
+                assertThat(fixture.debugExtent()).isPositive();
+                assertThat(fixture.explorerExtent()).isPositive();
+                assertThat(fixture.editorExtent()).isPositive();
+                assertThat(fixture.preferences).isEqualTo(saved);
+            }
+            fixture.layout(1000, 700);
+            assertThat(fixture.debugExtent()).isEqualTo(240);
+            assertThat(fixture.explorerExtent()).isEqualTo(200);
+        });
+    }
+
+    @Test
+    void dockMenuCanMoveAPanelEvenWhenItsHeaderIsClipped() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            NestedFixture fixture = new NestedFixture(false);
+            fixture.layout(1000, 48);
+            JMenu menu = DockablePanel.createDockMenu("Dock Debug Panel", () -> fixture.debug);
+            menu.setSelected(true);
+            JMenuItem right = Arrays.stream(menu.getMenuComponents()).filter(JMenuItem.class::isInstance)
+                    .map(JMenuItem.class::cast).filter(item -> "Dock Right".equals(item.getText())).findFirst().orElseThrow();
+            right.doClick(0);
+            fixture.layout(1000, 48);
+            assertThat(fixture.debug.getSplitPane().getOrientation()).isEqualTo(JSplitPane.HORIZONTAL_SPLIT);
+            assertThat(fixture.preferences).containsEntry(DEBUG_POSITION, "RIGHT");
+        });
+    }
+
     private static final class NestedFixture {
         private final JPanel editor = new JPanel();
         private final Map<String, String> preferences;
@@ -268,13 +306,19 @@ class DockablePanelTest {
         private final DockablePanel debug;
 
         private NestedFixture(boolean horizontal) {
+            this(horizontal, true);
+        }
+
+        private NestedFixture(boolean horizontal, boolean expanded) {
             this.horizontal = horizontal;
             preferences = new HashMap<>(Map.of(DEBUG_WIDTH, "440", DEBUG_HEIGHT, "240", EXPLORER_WIDTH, "250",
                     EXPLORER_HEIGHT, "200", DEBUG_POSITION, horizontal ? "RIGHT" : "BOTTOM",
                     EXPLORER_POSITION, horizontal ? "LEFT" : "TOP"));
             explorer = DockablePanel.forExplorer(editor, new JPanel(), preferences);
             debug = DockablePanel.forDebugger(explorer, new JPanel(), preferences, List.of());
-            debug.showPanel();
+            if (expanded) {
+                debug.showPanel();
+            }
         }
 
         private void layout(int width, int height) {

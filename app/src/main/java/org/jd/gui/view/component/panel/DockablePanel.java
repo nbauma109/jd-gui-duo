@@ -20,6 +20,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import javax.swing.Action;
 import javax.swing.ButtonGroup;
@@ -37,12 +38,15 @@ import javax.swing.JSplitPane;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
 
 /** A resizable, collapsible or floating panel beside a workspace. Content is never recreated when moved. */
 public final class DockablePanel extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int DIVIDER_SIZE = 16;
     private static final int FLAP_LENGTH = 28;
+    private static final int COMPACT_EDITOR_EXTENT = 16;
     private static final int EDITOR_MIN_WIDTH = 160;
     private static final int EDITOR_MIN_HEIGHT = 80;
     private static final int SIDEBAR_MIN_WIDTH = 180;
@@ -83,6 +87,7 @@ public final class DockablePanel extends JPanel {
 
     private final JPanel workspace = new JPanel(new BorderLayout());
     private final JPanel sidebar = new JPanel(new BorderLayout());
+    private final JPanel header = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 2));
     private final JComponent editor;
     private final transient Map<String, String> preferences;
     private transient List<Action> floatingActions;
@@ -120,7 +125,6 @@ public final class DockablePanel extends JPanel {
         dockButton.setName(settings.prefix() + ".dock");
         dockButton.setToolTipText("Move or detach the " + settings.title() + " panel");
         dockButton.addActionListener(e -> createDockPopup().show(dockButton, 0, dockButton.getHeight()));
-        JPanel header = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 2));
         header.add(dockButton);
         sidebar.add(header, BorderLayout.NORTH);
 
@@ -192,6 +196,37 @@ public final class DockablePanel extends JPanel {
 
     JPopupMenu createDockPopup() {
         JPopupMenu popup = new JPopupMenu();
+        populateDockMenu(popup);
+        return popup;
+    }
+
+    /** The main menu remains accessible even when a tiny viewport clips the sidebar header. */
+    public static JMenu createDockMenu(String title, Supplier<DockablePanel> selectedDock) {
+        JMenu menu = new JMenu(title);
+        menu.addMenuListener(new MenuListener() {
+            @Override
+            public void menuSelected(MenuEvent e) {
+                menu.removeAll();
+                DockablePanel dock = selectedDock.get();
+                if (dock != null) {
+                    dock.populateDockMenu(menu.getPopupMenu());
+                }
+            }
+
+            @Override
+            public void menuDeselected(MenuEvent e) {
+                menu.removeAll(); // Do not retain items referencing a closed archive.
+            }
+
+            @Override
+            public void menuCanceled(MenuEvent e) {
+                menu.removeAll(); // Do not retain items referencing a closed archive.
+            }
+        });
+        return menu;
+    }
+
+    private void populateDockMenu(JPopupMenu popup) {
         ButtonGroup group = new ButtonGroup();
         for (Position side : Position.values()) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(side.label, floatingWindow == null && position == side);
@@ -204,7 +239,6 @@ public final class DockablePanel extends JPanel {
         floating.addActionListener(e -> floatPanel());
         group.add(floating);
         popup.add(floating);
-        return popup;
     }
 
     private void dock(Position side) {
@@ -406,42 +440,68 @@ public final class DockablePanel extends JPanel {
         }
     }
 
+    /** The selected archive contributes its dividers, tab chrome and sidebar to the outer split. */
+    private record WorkspaceMinimum(int chrome, int editor, int sidebar, int compactSidebar) {
+        WorkspaceMinimum withChrome(int extent) {
+            return new WorkspaceMinimum(chrome + extent, editor, sidebar, compactSidebar);
+        }
+
+        WorkspaceMinimum withSidebar(int extent, int compact) {
+            return new WorkspaceMinimum(chrome, editor, sidebar + extent, compactSidebar + compact);
+        }
+    }
+
     private SizeLimits sizeLimits(JSplitPane pane) {
         int available = Math.max(0, availableExtent(pane));
-        int editorMinimum = workspaceMinimum(position.horizontal, false);
-        int nestedSidebar = workspaceMinimum(position.horizontal, true) - editorMinimum;
-        int reserved = Math.min(available, editorMinimum);
-        int remaining = available - reserved;
+        WorkspaceMinimum nested = workspaceMinimum(position.horizontal);
         int ownSidebar = sidebarMinimum(position.horizontal);
-        // Reserve editor space first. Share any shortfall between the two sidebars instead
-        // of allowing a nested split to consume the entire workspace on a small window.
-        int nestedMinimum = Math.min(nestedSidebar, remaining * nestedSidebar / (ownSidebar + nestedSidebar));
+        int ownCompact = compactSidebar(position.horizontal);
+        int compactSidebars = ownCompact + nested.compactSidebar();
+        int compactWorkspace = nested.chrome() + COMPACT_EDITOR_EXTENT;
+        int compactTotal = compactWorkspace + compactSidebars;
+        // Keep the full editor target whenever the dock headers fit. At smaller sizes,
+        // reduce the editor target too; below the compact budget, share the remaining space.
+        int reserved = available < compactTotal ? share(available, compactWorkspace, compactSidebars)
+                : Math.min(nested.chrome() + nested.editor(), available - compactSidebars);
+        int remaining = available - reserved;
+        int nestedMinimum = remaining < compactSidebars ? share(remaining, nested.compactSidebar(), ownCompact)
+                : nested.compactSidebar() + Math.min(nested.sidebar() - nested.compactSidebar(),
+                        share(remaining - compactSidebars, nested.sidebar() - nested.compactSidebar(), ownSidebar - ownCompact));
         int minimum = Math.min(ownSidebar, remaining - nestedMinimum);
         return new SizeLimits(available, minimum, reserved + nestedMinimum);
     }
 
-    private int workspaceMinimum(boolean horizontal, boolean includeSidebar) {
-        int minimum = horizontal ? EDITOR_MIN_WIDTH : EDITOR_MIN_HEIGHT;
-        if (editor instanceof DockablePanel dock) {
-            return dock.dockMinimum(horizontal, includeSidebar);
-        }
-        if (editor instanceof MainTabbedPanel<?> main && main.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> archive) {
-            return archive.getExplorerDock().dockMinimum(horizontal, includeSidebar) + main.tabChromeExtent(horizontal);
-        }
-        return minimum;
+    private static int share(int budget, int part, int other) {
+        return part == 0 ? 0 : (int) ((long) budget * part / (part + other));
     }
 
-    private int dockMinimum(boolean horizontal, boolean includeSidebar) {
-        int minimum = workspaceMinimum(horizontal, includeSidebar);
+    private WorkspaceMinimum workspaceMinimum(boolean horizontal) {
+        if (editor instanceof DockablePanel dock) {
+            return dock.dockMinimum(horizontal);
+        }
+        if (editor instanceof MainTabbedPanel<?> main && main.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> archive) {
+            return archive.getExplorerDock().dockMinimum(horizontal).withChrome(main.tabChromeExtent(horizontal));
+        }
+        return new WorkspaceMinimum(0, horizontal ? EDITOR_MIN_WIDTH : EDITOR_MIN_HEIGHT, 0, 0);
+    }
+
+    private WorkspaceMinimum dockMinimum(boolean horizontal) {
+        WorkspaceMinimum minimum = workspaceMinimum(horizontal);
         if (floatingWindow != null || position.horizontal != horizontal) {
             return minimum;
         }
         if (split == null) {
-            return minimum + DIVIDER_SIZE;
+            return minimum.withChrome(DIVIDER_SIZE);
         }
         Insets insets = split.getInsets();
         int border = horizontal ? insets.left + insets.right : insets.top + insets.bottom;
-        return minimum + split.getDividerSize() + border + (includeSidebar ? sidebarMinimum(horizontal) : 0);
+        return minimum.withChrome(split.getDividerSize() + border)
+                .withSidebar(sidebarMinimum(horizontal), compactSidebar(horizontal));
+    }
+
+    private int compactSidebar(boolean horizontal) {
+        Dimension size = header.getPreferredSize();
+        return Math.min(sidebarMinimum(horizontal), horizontal ? size.width : size.height);
     }
 
     private static int sidebarMinimum(boolean horizontal) {
@@ -576,6 +636,7 @@ public final class DockablePanel extends JPanel {
             floatingSize = oldWindow.getSize();
             floatingWindow = null;
             oldWindow.remove(sidebar);
+            oldWindow.setJMenuBar(null);
             oldWindow.dispose();
         }
     }

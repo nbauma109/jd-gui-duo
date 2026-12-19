@@ -21,7 +21,7 @@ class MainWindowGuiTest extends GuiTestBase {
         assertThat(window.target().getTitle()).isEqualTo("Java Decompiler");
         window.label(org.assertj.swing.core.matcher.JLabelMatcher.withText("No files are open")).requireVisible();
         for (String menu : new String[] {"File", "Edit", "Navigation", "Search", "Debug", "Help"}) {
-            window.menuItemWithPath(menu).requireVisible();
+            mainMenuItem(menu).requireVisible();
         }
     }
 
@@ -58,11 +58,11 @@ class MainWindowGuiTest extends GuiTestBase {
 
     @Test
     void toggleHighlightCheckboxMenuItemCanBeSwitchedOffAndOn() {
-        org.assertj.swing.fixture.JMenuItemFixture item = window.menuItemWithPath("Search", "Toggle Highlight");
+        org.assertj.swing.fixture.JMenuItemFixture item = mainMenuItem("Search", "Toggle Highlight");
         boolean initial = item.target().isSelected();
         item.click();
         waitUntil("the check box item flips", () -> item.target().isSelected() != initial);
-        window.menuItemWithPath("Search", "Toggle Highlight").click();
+        mainMenuItem("Search", "Toggle Highlight").click();
         waitUntil("the check box item flips back", () -> item.target().isSelected() == initial);
         assertThat(item.target().isSelected()).isEqualTo(initial);
     }

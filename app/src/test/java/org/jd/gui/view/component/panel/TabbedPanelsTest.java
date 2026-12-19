@@ -348,6 +348,22 @@ class TabbedPanelsTest {
     }
 
     @Test
+    void archiveTabChromeIncludesTheLookAndFeelContentBorder() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            MainTabbedPanel<Page> main = new MainTabbedPanel<>(api());
+            main.preferencesChanged(preferences);
+            Page page = new Page("/archive.jar");
+            main.addPage("archive.jar", () -> null, "archive", page);
+            main.setSize(500, 300);
+            layoutTree(main);
+            assertThat(page.getWidth()).isPositive();
+            assertThat(page.getHeight()).isPositive();
+            assertThat(main.tabChromeExtent(true)).isGreaterThanOrEqualTo(main.getWidth() - page.getWidth());
+            assertThat(main.tabChromeExtent(false)).isGreaterThanOrEqualTo(main.getHeight() - page.getHeight());
+        });
+    }
+
+    @Test
     void anOuterDockReservesSpaceForTheSelectedArchivesEditorAndExplorer() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (boolean horizontal : List.of(true, false)) {
@@ -365,8 +381,17 @@ class TabbedPanelsTest {
                 layoutTree(debug);
                 Component editor = archive.split().getRightComponent();
                 Component explorer = archive.split().getLeftComponent();
-                assertThat(horizontal ? editor.getWidth() : editor.getHeight()).isPositive();
+                assertThat(horizontal ? editor.getWidth() : editor.getHeight()).isGreaterThanOrEqualTo(horizontal ? 160 : 80);
                 assertThat(horizontal ? explorer.getWidth() : explorer.getHeight()).isGreaterThanOrEqualTo(horizontal ? 180 : 90);
+                if (!horizontal) {
+                    Map<String, String> saved = Map.copyOf(preferences);
+                    debug.setSize(1000, 128);
+                    layoutTree(debug);
+                    assertThat(debug.getSplitPane().getRightComponent().getHeight()).isPositive();
+                    assertThat(explorer.getHeight()).isPositive();
+                    assertThat(editor.getHeight()).isPositive();
+                    assertThat(preferences).isEqualTo(saved);
+                }
             }
         });
     }

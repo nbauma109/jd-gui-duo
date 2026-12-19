@@ -21,6 +21,8 @@ import java.awt.event.WindowEvent;
 import java.util.List;
 
 import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JMenuItem;
 import javax.swing.JTree;
 
@@ -140,10 +142,10 @@ class DebugSessionGuiTest extends DebugGuiTestBase {
     private static void assertSharedDebugActions(DialogFixture floating) {
         for (String action : List.of("Remote Debug...", "Resume", "Disconnect", "Step Into", "Step Over", "Step Return",
                 "Drop to Frame", "Run to Line", "Toggle Breakpoint", "Inspect")) {
-            JMenuItem mainItem = window.menuItemWithPath("Debug", action).target();
-            // Look up items by menu structure; opening the main menu would steal the floating window's focus.
-            JMenuItem floatingItem = floating.menuItemWithPath("Debug", action).target();
             GuiActionRunner.execute(() -> {
+                // Scope the lookup to the actual menu bars, without stealing the floating window's focus.
+                JMenuItem mainItem = menuItem(((JFrame) window.target()).getJMenuBar(), "Debug", action);
+                JMenuItem floatingItem = menuItem(((JDialog) floating.target()).getJMenuBar(), "Debug", action);
                 assertThat(floatingItem.getAction()).isSameAs(mainItem.getAction());
                 assertThat(floatingItem.getAccelerator()).isEqualTo(mainItem.getAccelerator());
                 assertThat(floatingItem.isEnabled()).isEqualTo(mainItem.isEnabled());
