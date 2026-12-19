@@ -19,12 +19,14 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Insets;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -39,12 +41,18 @@ import de.cismet.custom.visualdiff.PlatformService;
 public class MainTabbedPanel<T extends JComponent & UriGettable> extends TabbedPanel<T> implements UriOpenable, PageChangeListener {
 
     private static final long serialVersionUID = 1L;
+    private final transient List<Action> floatingDebugActions;
     private final transient List<PageChangeListener> pageChangedListeners = new ArrayList<>();
     // Flag to prevent the event cascades
     private boolean pageChangedListenersEnabled = true;
 
     public MainTabbedPanel(API api) {
+        this(api, List.of());
+    }
+
+    public MainTabbedPanel(API api, List<Action> floatingDebugActions) {
         super(api);
+        this.floatingDebugActions = List.copyOf(floatingDebugActions);
     }
 
     @Override
@@ -134,10 +142,33 @@ public class MainTabbedPanel<T extends JComponent & UriGettable> extends TabbedP
 
     @Override
     public void addPage(String title, Supplier<Icon> iconSupplier, String tip, T page) {
+        if (page instanceof TreeTabbedPanel<?> archive) {
+            archive.getExplorerDock().setFloatingActions(floatingDebugActions);
+        }
         super.addPage(title, iconSupplier, tip, page);
         if (page instanceof PageChangeable pc) {
             pc.addPageChangeListener(this);
         }
+    }
+
+    /** Space occupied by the archive tab strip rather than the selected archive's editor. */
+    int tabChromeExtent(boolean horizontal) {
+        Insets outer = getInsets();
+        Insets tabs = tabbedPane.getInsets();
+        if (horizontal) {
+            return outer.left + outer.right + tabs.left + tabs.right;
+        }
+        int selected = tabbedPane.getSelectedIndex();
+        Component tab = selected < 0 ? null : tabbedPane.getTabComponentAt(selected);
+        int tabHeight = tab == null ? tabbedPane.getFontMetrics(tabbedPane.getFont()).getHeight() + 8
+                : tab.getPreferredSize().height + 8;
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            java.awt.Rectangle bounds = tabbedPane.getBoundsAt(i);
+            if (bounds != null) {
+                tabHeight = Math.max(tabHeight, bounds.y + bounds.height);
+            }
+        }
+        return outer.top + outer.bottom + tabs.top + tabs.bottom + tabHeight;
     }
 
     public List<T> getPages() {

@@ -8,14 +8,21 @@
 package org.jd.gui.gui;
 
 import org.assertj.swing.core.GenericTypeMatcher;
+import org.assertj.swing.edt.GuiActionRunner;
+import org.assertj.swing.fixture.DialogFixture;
+import org.assertj.swing.fixture.JTreeFixture;
 import org.assertj.swing.fixture.JMenuItemFixture;
 import org.assertj.swing.fixture.JButtonFixture;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowEvent;
+import java.util.List;
 
 import javax.swing.JButton;
 import javax.swing.JMenuItem;
+import javax.swing.JTree;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -92,6 +99,55 @@ class DebugSessionGuiTest extends DebugGuiTestBase {
             clickMenu("Debug", "Show Debug Panel");
             clickMenu("Navigation", "Show Explorer Panel");
             chooseDock("UIProjectExplorer.dock", "Dock Left");
+        }
+    }
+
+    @Test
+    void floatingExplorerKeepsTheStepOverKeyboardShortcut() throws IOException {
+        stopAtTheBreakpoint();
+        chooseDock("UIProjectExplorer.dock", "Floating Window");
+        DialogFixture explorer = dialog("Project Explorer / Debug");
+        try {
+            JTreeFixture threadTree = explorer.tree(new GenericTypeMatcher<JTree>(JTree.class) {
+                @Override
+                protected boolean isMatching(JTree candidate) {
+                    return candidate.isShowing() && candidate.getClass() == JTree.class;
+                }
+            });
+            waitUntil("the detached thread tree shows the breakpoint", () -> rows(threadTree.target()).contains("demo.Main.main() line: 7"));
+            assertSharedDebugActions(explorer);
+            threadTree.focus();
+            waitUntil("the detached thread tree has focus", () -> GuiActionRunner.execute(threadTree.target()::isFocusOwner));
+            robot.pressAndReleaseKey(KeyEvent.VK_F6);
+            waitUntil("the detached thread tree shows the next source line", () -> rows(threadTree.target()).contains("demo.Main.main() line: 8"));
+        } finally {
+            GuiActionRunner.execute(() -> explorer.target().dispatchEvent(new WindowEvent(explorer.target(), WindowEvent.WINDOW_CLOSING)));
+        }
+    }
+
+    @Test
+    void floatingDebuggerSharesAllDebugMenuActions() throws IOException {
+        stopAtTheBreakpoint();
+        chooseDock("UIRemoteDebug.dock", "Floating Window");
+        DialogFixture debugger = dialog("Debug");
+        try {
+            assertSharedDebugActions(debugger);
+        } finally {
+            GuiActionRunner.execute(() -> debugger.target().dispatchEvent(new WindowEvent(debugger.target(), WindowEvent.WINDOW_CLOSING)));
+        }
+    }
+
+    private static void assertSharedDebugActions(DialogFixture floating) {
+        for (String action : List.of("Remote Debug...", "Resume", "Disconnect", "Step Into", "Step Over", "Step Return",
+                "Drop to Frame", "Run to Line", "Toggle Breakpoint", "Inspect")) {
+            JMenuItem mainItem = window.menuItemWithPath("Debug", action).target();
+            // Look up items by menu structure; opening the main menu would steal the floating window's focus.
+            JMenuItem floatingItem = floating.menuItemWithPath("Debug", action).target();
+            GuiActionRunner.execute(() -> {
+                assertThat(floatingItem.getAction()).isSameAs(mainItem.getAction());
+                assertThat(floatingItem.getAccelerator()).isEqualTo(mainItem.getAccelerator());
+                assertThat(floatingItem.isEnabled()).isEqualTo(mainItem.isEnabled());
+            });
         }
     }
 

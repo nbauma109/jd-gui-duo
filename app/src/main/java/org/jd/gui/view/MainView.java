@@ -529,7 +529,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             toolBar.add(new IconButton(forwardAction));
             panel.add(toolBar, BorderLayout.PAGE_START);
 
-            mainTabbedPanel = new MainTabbedPanel<>(api);
+            List<Action> debugActions = List.of(remoteDebugAction, resumeAction, disconnectAction, stepIntoAction,
+                    stepOverAction, stepReturnAction, dropToFrameAction, runToLineAction, toggleBreakpointAction, inspectAction);
+            mainTabbedPanel = new MainTabbedPanel<>(api, debugActions);
             mainTabbedPanel.getPageChangedListeners().add(new PageChangeListener() {
                 protected JComponent currentPage;
 
@@ -605,7 +607,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             });
             mainTabbedPanel.preferencesChanged(configuration.getPreferences());
             debugPanelDock = DockablePanel.forDebugger(mainTabbedPanel, createDebugVariablesPanel(), configuration.getPreferences(),
-                    List.of(resumeAction, disconnectAction, stepIntoAction, stepOverAction, stepReturnAction, dropToFrameAction, runToLineAction));
+                    debugActions);
             panel.add(debugPanelDock, BorderLayout.CENTER);
 
             panel.add(findPanel, BorderLayout.PAGE_END);

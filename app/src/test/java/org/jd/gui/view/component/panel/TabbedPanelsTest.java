@@ -348,6 +348,39 @@ class TabbedPanelsTest {
     }
 
     @Test
+    void anOuterDockReservesSpaceForTheSelectedArchivesEditorAndExplorer() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (boolean horizontal : List.of(true, false)) {
+                preferences.put("UIRemoteDebug.dockPosition", horizontal ? "RIGHT" : "BOTTOM");
+                preferences.put("UIProjectExplorer.dockPosition", horizontal ? "LEFT" : "TOP");
+                Archive archive = new Archive(api());
+                MainTabbedPanel<TreeTabbedPanel<Node>> main = new MainTabbedPanel<>(api());
+                main.preferencesChanged(preferences);
+                main.addPage("x.jar", () -> null, "archive", archive.panel);
+                DockablePanel debug = DockablePanel.forDebugger(main, new JPanel(), preferences, List.of());
+                debug.showPanel();
+                debug.setSize(1000, 700);
+                layoutTree(debug);
+                debug.getSplitPane().setDividerLocation(1);
+                layoutTree(debug);
+                Component editor = archive.split().getRightComponent();
+                Component explorer = archive.split().getLeftComponent();
+                assertThat(horizontal ? editor.getWidth() : editor.getHeight()).isPositive();
+                assertThat(horizontal ? explorer.getWidth() : explorer.getHeight()).isGreaterThanOrEqualTo(horizontal ? 180 : 90);
+            }
+        });
+    }
+
+    private static void layoutTree(java.awt.Container container) {
+        container.doLayout();
+        for (Component component : container.getComponents()) {
+            if (component instanceof java.awt.Container child) {
+                layoutTree(child);
+            }
+        }
+    }
+
+    @Test
     void openingTheUriOfAFileShowsItsPageAndSelectsItsNode() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Archive archive = new Archive(api());

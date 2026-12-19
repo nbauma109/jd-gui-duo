@@ -43,6 +43,10 @@ public final class DockablePanel extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int DIVIDER_SIZE = 16;
     private static final int FLAP_LENGTH = 28;
+    private static final int EDITOR_MIN_WIDTH = 160;
+    private static final int EDITOR_MIN_HEIGHT = 80;
+    private static final int SIDEBAR_MIN_WIDTH = 180;
+    private static final int SIDEBAR_MIN_HEIGHT = 90;
     private static final String POSITION_SUFFIX = ".dockPosition";
     private static final String WIDTH_SUFFIX = ".dockWidth";
     private static final String HEIGHT_SUFFIX = ".dockHeight";
@@ -79,14 +83,14 @@ public final class DockablePanel extends JPanel {
 
     private final JPanel workspace = new JPanel(new BorderLayout());
     private final JPanel sidebar = new JPanel(new BorderLayout());
+    private final JComponent editor;
     private final transient Map<String, String> preferences;
-    private final transient List<Action> floatingActions;
+    private transient List<Action> floatingActions;
     private final transient Settings settings;
     private Position position;
     private JSplitPane split;
     private SplitView splitView;
     private JButton flapButton;
-    private boolean initialDivider;
     private JDialog floatingWindow;
     private Dimension floatingSize;
 
@@ -102,13 +106,14 @@ public final class DockablePanel extends JPanel {
         super(new BorderLayout());
         this.settings = settings;
         this.preferences = preferences;
+        this.editor = editor;
         this.floatingActions = List.copyOf(floatingActions);
         position = savedPosition();
         floatingSize = new Dimension(Math.max(320, settings.defaultWidth()), 420);
 
-        workspace.setMinimumSize(new Dimension(160, 80));
+        workspace.setMinimumSize(new Dimension(EDITOR_MIN_WIDTH, EDITOR_MIN_HEIGHT));
         workspace.add(editor, BorderLayout.CENTER);
-        sidebar.setMinimumSize(new Dimension(180, 90));
+        sidebar.setMinimumSize(new Dimension(SIDEBAR_MIN_WIDTH, SIDEBAR_MIN_HEIGHT));
         sidebar.add(content, BorderLayout.CENTER);
 
         JButton dockButton = new JButton("Dock...");
@@ -176,9 +181,13 @@ public final class DockablePanel extends JPanel {
         } else if (split == null || changedSide) {
             displayDocked();
         } else {
-            initialDivider = true;
             revalidate();
         }
+    }
+
+    /** Supplied by the main tabbed panel before an archive is displayed. */
+    void setFloatingActions(List<Action> actions) {
+        floatingActions = List.copyOf(actions);
     }
 
     JPopupMenu createDockPopup() {
@@ -214,8 +223,6 @@ public final class DockablePanel extends JPanel {
         removeAll();
         splitView = new SplitView();
         split = splitView.pane;
-        initialDivider = true;
-        split.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> rememberDivider((JSplitPane) e.getSource()));
         add(splitView, BorderLayout.CENTER);
         revalidate();
         repaint();
@@ -231,11 +238,36 @@ public final class DockablePanel extends JPanel {
             pane = new JSplitPane(position.horizontal ? JSplitPane.HORIZONTAL_SPLIT : JSplitPane.VERTICAL_SPLIT,
                     position.first ? sidebar : workspace, position.first ? workspace : sidebar) {
                 private static final long serialVersionUID = 1L;
+                private boolean layingOut;
 
                 @Override
                 public void doLayout() {
-                    super.doLayout();
-                    positionFlap();
+                    layingOut = true;
+                    try {
+                        SizeLimits limits = sizeLimits(this);
+                        applyMinimums(limits);
+                        super.doLayout();
+                        if (limits.available() > 0) {
+                            int location = dividerLocation(this, limits, savedExtent());
+                            if (getDividerLocation() != location || getUI().getDividerLocation(this) != location) {
+                                super.setDividerLocation(location);
+                                super.doLayout();
+                            }
+                        }
+                        positionFlap();
+                    } finally {
+                        layingOut = false;
+                    }
+                }
+
+                @Override
+                public void setDividerLocation(int location) {
+                    // Swing also writes its divider location while laying out the resized window.
+                    // Only an explicit move (including keyboard resizing) changes the preference.
+                    if (split == this && !layingOut && location >= 0) {
+                        location = rememberRequestedLocation(this, location);
+                    }
+                    super.setDividerLocation(location);
                 }
             };
             pane.setContinuousLayout(true);
@@ -366,17 +398,66 @@ public final class DockablePanel extends JPanel {
         if (splitView != null) {
             splitView.doLayout();
         }
-        if (split != null && initialDivider) {
-            int available = availableExtent(split);
-            if (available > 0) {
-                // Leave room for both panels, including when a saved size exceeds the current window size.
-                int minimum = Math.min(available / 2, position.horizontal ? sidebar.getMinimumSize().width : sidebar.getMinimumSize().height);
-                int editorMinimum = Math.min(available / 2, position.horizontal ? workspace.getMinimumSize().width : workspace.getMinimumSize().height);
-                int extent = Math.clamp(savedExtent(), minimum, available - editorMinimum);
-                split.setDividerLocation(startInset(split) + (position.first ? extent : available - extent));
-                initialDivider = false;
-                split.doLayout();
-            }
+    }
+
+    private record SizeLimits(int available, int sidebarMinimum, int workspaceMinimum) {
+        int clamp(int requested) {
+            return Math.clamp(requested, sidebarMinimum, available - workspaceMinimum);
+        }
+    }
+
+    private SizeLimits sizeLimits(JSplitPane pane) {
+        int available = Math.max(0, availableExtent(pane));
+        int editorMinimum = workspaceMinimum(position.horizontal, false);
+        int nestedSidebar = workspaceMinimum(position.horizontal, true) - editorMinimum;
+        int reserved = Math.min(available, editorMinimum);
+        int remaining = available - reserved;
+        int ownSidebar = sidebarMinimum(position.horizontal);
+        // Reserve editor space first. Share any shortfall between the two sidebars instead
+        // of allowing a nested split to consume the entire workspace on a small window.
+        int nestedMinimum = Math.min(nestedSidebar, remaining * nestedSidebar / (ownSidebar + nestedSidebar));
+        int minimum = Math.min(ownSidebar, remaining - nestedMinimum);
+        return new SizeLimits(available, minimum, reserved + nestedMinimum);
+    }
+
+    private int workspaceMinimum(boolean horizontal, boolean includeSidebar) {
+        int minimum = horizontal ? EDITOR_MIN_WIDTH : EDITOR_MIN_HEIGHT;
+        if (editor instanceof DockablePanel dock) {
+            return dock.dockMinimum(horizontal, includeSidebar);
+        }
+        if (editor instanceof MainTabbedPanel<?> main && main.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> archive) {
+            return archive.getExplorerDock().dockMinimum(horizontal, includeSidebar) + main.tabChromeExtent(horizontal);
+        }
+        return minimum;
+    }
+
+    private int dockMinimum(boolean horizontal, boolean includeSidebar) {
+        int minimum = workspaceMinimum(horizontal, includeSidebar);
+        if (floatingWindow != null || position.horizontal != horizontal) {
+            return minimum;
+        }
+        if (split == null) {
+            return minimum + DIVIDER_SIZE;
+        }
+        Insets insets = split.getInsets();
+        int border = horizontal ? insets.left + insets.right : insets.top + insets.bottom;
+        return minimum + split.getDividerSize() + border + (includeSidebar ? sidebarMinimum(horizontal) : 0);
+    }
+
+    private static int sidebarMinimum(boolean horizontal) {
+        return horizontal ? SIDEBAR_MIN_WIDTH : SIDEBAR_MIN_HEIGHT;
+    }
+
+    private void applyMinimums(SizeLimits limits) {
+        setMinimumIfChanged(sidebar, position.horizontal ? new Dimension(limits.sidebarMinimum(), SIDEBAR_MIN_HEIGHT)
+                : new Dimension(SIDEBAR_MIN_WIDTH, limits.sidebarMinimum()));
+        setMinimumIfChanged(workspace, position.horizontal ? new Dimension(limits.workspaceMinimum(), EDITOR_MIN_HEIGHT)
+                : new Dimension(EDITOR_MIN_WIDTH, limits.workspaceMinimum()));
+    }
+
+    private static void setMinimumIfChanged(JComponent component, Dimension minimum) {
+        if (!component.getMinimumSize().equals(minimum)) {
+            component.setMinimumSize(minimum);
         }
     }
 
@@ -390,15 +471,23 @@ public final class DockablePanel extends JPanel {
         return position.horizontal ? pane.getInsets().left : pane.getInsets().top;
     }
 
-    private void rememberDivider(JSplitPane pane) {
-        if (pane != split || initialDivider) {
-            return;
+    private int dividerLocation(JSplitPane pane, SizeLimits limits, int requestedExtent) {
+        int extent = limits.clamp(requestedExtent);
+        return startInset(pane) + (position.first ? extent : limits.available() - extent);
+    }
+
+    private int rememberRequestedLocation(JSplitPane pane, int requestedLocation) {
+        SizeLimits limits = sizeLimits(pane);
+        if (limits.available() <= 0) {
+            return requestedLocation;
         }
-        int location = pane.getDividerLocation() - startInset(pane);
-        int extent = position.first ? location : availableExtent(pane) - location;
-        if (location >= 0 && extent > 0 && extent <= availableExtent(pane)) {
+        int location = requestedLocation - startInset(pane);
+        int extent = limits.clamp(position.first ? location : limits.available() - location);
+        int boundedLocation = dividerLocation(pane, limits, extent);
+        if (extent > 0 && pane.getUI().getDividerLocation(pane) != boundedLocation) {
             preferences.put(extentKey(), Integer.toString(extent));
         }
+        return boundedLocation;
     }
 
     private String key(String suffix) {

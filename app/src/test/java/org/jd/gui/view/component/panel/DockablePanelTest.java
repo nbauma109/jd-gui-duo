@@ -10,7 +10,10 @@ package org.jd.gui.view.component.panel;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.awt.event.WindowEvent;
@@ -27,6 +30,7 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
@@ -40,6 +44,8 @@ class DockablePanelTest {
     private static final String DEBUG_POSITION = "UIRemoteDebug.dockPosition";
     private static final String DEBUG_HEIGHT = "UIRemoteDebug.dockHeight";
     private static final String DEBUG_COLLAPSED = "UIRemoteDebug.collapsed";
+    private static final String EXPLORER_WIDTH = "UIProjectExplorer.dockWidth";
+    private static final String EXPLORER_HEIGHT = "UIProjectExplorer.dockHeight";
     private static final String EXPLORER_POSITION = "UIProjectExplorer.dockPosition";
     private static final String EXPLORER_COLLAPSED = "UIProjectExplorer.collapsed";
     private static final String EXPRESSIONS = "Expressions";
@@ -213,6 +219,103 @@ class DockablePanelTest {
     }
 
     @Test
+    void nestedDocksProtectTheEditorWhenEitherDividerIsMoved() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (boolean horizontal : List.of(true, false)) {
+                NestedFixture fixture = new NestedFixture(horizontal);
+                fixture.layout(1000, 700);
+                fixture.debug.getSplitPane().setDividerLocation(1);
+                fixture.layout(1000, 700);
+                assertThat(fixture.editorExtent()).isGreaterThanOrEqualTo(horizontal ? 160 : 80);
+                fixture.explorer.getSplitPane().setDividerLocation(10000);
+                fixture.layout(1000, 700);
+                assertThat(fixture.editorExtent()).isGreaterThanOrEqualTo(horizontal ? 160 : 80);
+                assertThat(fixture.explorerExtent()).isGreaterThanOrEqualTo(horizontal ? 180 : 90);
+            }
+        });
+    }
+
+    @Test
+    void resizingNestedDocksDoesNotOverwriteExplicitlyRequestedExtents() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (boolean horizontal : List.of(true, false)) {
+                NestedFixture fixture = new NestedFixture(horizontal);
+                fixture.layout(1000, 700);
+                fixture.debug.getSplitPane().setDividerLocation(horizontal ? 600 : 400);
+                fixture.explorer.getSplitPane().setDividerLocation(horizontal ? 220 : 160);
+                fixture.layout(1000, 700);
+                int debugExtent = fixture.debugExtent();
+                int explorerExtent = fixture.explorerExtent();
+                Map<String, String> saved = Map.copyOf(fixture.preferences);
+                fixture.layout(horizontal ? 400 : 1000, horizontal ? 700 : 230);
+                assertThat(fixture.editorExtent()).isGreaterThanOrEqualTo(horizontal ? 160 : 80);
+                assertThat(fixture.debugExtent()).isPositive().isLessThan(debugExtent);
+                assertThat(fixture.explorerExtent()).isPositive().isLessThan(explorerExtent);
+                assertThat(fixture.preferences).isEqualTo(saved);
+                fixture.layout(1000, 700);
+                assertThat(fixture.debugExtent()).isEqualTo(debugExtent);
+                assertThat(fixture.explorerExtent()).isEqualTo(explorerExtent);
+                assertThat(fixture.preferences).isEqualTo(saved);
+            }
+        });
+    }
+
+    private static final class NestedFixture {
+        private final JPanel editor = new JPanel();
+        private final Map<String, String> preferences;
+        private final boolean horizontal;
+        private final DockablePanel explorer;
+        private final DockablePanel debug;
+
+        private NestedFixture(boolean horizontal) {
+            this.horizontal = horizontal;
+            preferences = new HashMap<>(Map.of(DEBUG_WIDTH, "440", DEBUG_HEIGHT, "240", EXPLORER_WIDTH, "250",
+                    EXPLORER_HEIGHT, "200", DEBUG_POSITION, horizontal ? "RIGHT" : "BOTTOM",
+                    EXPLORER_POSITION, horizontal ? "LEFT" : "TOP"));
+            explorer = DockablePanel.forExplorer(editor, new JPanel(), preferences);
+            debug = DockablePanel.forDebugger(explorer, new JPanel(), preferences, List.of());
+            debug.showPanel();
+        }
+
+        private void layout(int width, int height) {
+            debug.setSize(width, height);
+            layoutTree(debug);
+            // Swing's split UI may synchronize the location during painting as well as layout.
+            Graphics2D graphics = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).createGraphics();
+            try {
+                debug.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+        }
+
+        private int extent(Component component) {
+            return horizontal ? component.getWidth() : component.getHeight();
+        }
+
+        private int editorExtent() {
+            return extent(editor);
+        }
+
+        private int explorerExtent() {
+            return extent(explorer.getSplitPane().getLeftComponent());
+        }
+
+        private int debugExtent() {
+            return extent(debug.getSplitPane().getRightComponent());
+        }
+    }
+
+    private static void layoutTree(Container container) {
+        container.doLayout();
+        for (Component component : container.getComponents()) {
+            if (component instanceof Container child) {
+                layoutTree(child);
+            }
+        }
+    }
+
+    @Test
     @Tag("gui")
     void floatingKeepsLiveTabsAndSharedActionsAndClosingRedocks() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -237,6 +340,11 @@ class DockablePanelTest {
                 assertThat(dialog.isModal()).isFalse();
                 assertThat(dialog.getOwner()).isSameAs(frame);
                 assertThat(dialog.getJMenuBar().getMenu(0).getItem(0).getAction()).isSameAs(resume);
+                KeyStroke shortcut = KeyStroke.getKeyStroke("F8");
+                resume.putValue(Action.ACCELERATOR_KEY, shortcut);
+                resume.setEnabled(false);
+                assertThat(dialog.getJMenuBar().getMenu(0).getItem(0).getAccelerator()).isEqualTo(shortcut);
+                assertThat(dialog.getJMenuBar().getMenu(0).getItem(0).isEnabled()).isFalse();
                 assertThat(fixture.dock.getSplitPane()).isNull();
                 assertThat(fixture.menuItem(FLOATING).isSelected()).isTrue();
 
