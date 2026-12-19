@@ -1,9 +1,9 @@
 name: Merge
 
-# Merges a pull request once Codex has found no major issue in its head, or Sourcery or CodeRabbit
-# has approved it, and every check of that head has passed, then deletes its branch.  Before that,
-# hands the review over when a reviewer cannot do it: see https://github.com/nbauma109/ci
-# (review-fallback and merge).  review-relay.yml starts it for an approval.
+# Announces readiness after a clean Codex or supported fallback review and passing checks.
+# If Codex reaches its usage limit, requests one fallback reviewer (Devin by default).
+# See https://github.com/nbauma109/ci (review-fallback and merge). review-relay.yml starts it
+# for a submitted review or the completion of a Devin status.
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
 # checked out or run.  A pull request labelled "hold" is left alone.  The secret PAT_TOKEN merges
@@ -11,7 +11,7 @@ name: Merge
 on:
   issue_comment:
     types: [ created ]
-  # A reviewer at its limit may say so in its check only.
+  # Recheck readiness when a reviewer's check completes.
   check_run:
     types: [ completed ]
   workflow_dispatch:
@@ -32,7 +32,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.check_run.pull_requests[0] &&
-       ((github.event.check_run.app.slug == 'sourcery-ai' &&
+       ((github.event.check_run.app.slug == 'cubic-dev-ai' ||
+         github.event.check_run.app.slug == 'devin-ai-integration') ||
+        (github.event.check_run.app.slug == 'sourcery-ai' &&
          contains(github.event.check_run.output.summary, 'reached its review limit')) ||
         (github.event.check_run.app.slug == 'coderabbitai' &&
          contains(github.event.check_run.output.title, 'Review rate limited')))) ||
@@ -55,12 +57,12 @@ jobs:
       pull-requests: write
       statuses: read
     steps:
-      - uses: nbauma109/ci/review-fallback@v1
+      - uses: nbauma109/ci/review-fallback@11525cd81534d264a667f2854a3395147ca1dd8a
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
 
-      - uses: nbauma109/ci/merge@4cf7ed775b39c5793521eceb325fb90c7c95cbfd
+      - uses: nbauma109/ci/merge@11525cd81534d264a667f2854a3395147ca1dd8a
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
