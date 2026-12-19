@@ -147,7 +147,6 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private AbstractButton findPreviousButton;
     private DockablePanel debugPanelDock;
     private JTabbedPane debugTabbedPane;
-    private JTree debugVariablesTree;
     private DefaultTreeModel debugVariablesTreeModel;
     private BreakpointListPanel breakpointListPanel;
     private Consumer<String> breakpointNavigateCallback;
@@ -1156,9 +1155,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
         java.util.function.Function<DebugVariableNode.Kind, Icon> variableIcons = newVariableIcons();
         debugVariableIcons = variableIcons;
         DebugValueTree variablesTree = new DebugValueTree(debugVariablesTreeModel, variableIcons, null);
-        debugVariablesTree = variablesTree;
-        debugVariablesTree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
-        debugVariablesTree.addTreeWillExpandListener(lazyChildrenLoader(debugVariablesTreeModel));
+        variablesTree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
+        variablesTree.addTreeWillExpandListener(lazyChildrenLoader(debugVariablesTreeModel));
         debugTabbedPane.addTab(VARIABLES_TITLE, newImageIcon("/org/jd/gui/images/variable_tab.png"), variablesTree.wrapInScrollPane());
 
         debugTabbedPane.addTab("Breakpoints", newImageIcon("/org/jd/gui/images/breakpoint_view.png"), createBreakpointsTab());

@@ -149,7 +149,7 @@ public final class DockablePanel extends JPanel {
                 floatingWindow.toFront();
             }
         } else if (split == null) {
-            preferences.put(key(COLLAPSED_SUFFIX), "false");
+            setUserCollapsed(false);
             displayDocked();
         }
     }
@@ -205,7 +205,7 @@ public final class DockablePanel extends JPanel {
         disposeFloating();
         position = side;
         preferences.put(key(POSITION_SUFFIX), side.name());
-        preferences.put(key(COLLAPSED_SUFFIX), "false");
+        setUserCollapsed(false);
         displayDocked();
     }
 
@@ -289,7 +289,7 @@ public final class DockablePanel extends JPanel {
     }
 
     private void collapsePanel() {
-        preferences.put(key(COLLAPSED_SUFFIX), "true");
+        setUserCollapsed(true);
         displayCollapsed();
     }
 
@@ -414,7 +414,7 @@ public final class DockablePanel extends JPanel {
         try {
             int extent = Integer.parseInt(preferences.getOrDefault(extentKey(), Integer.toString(fallback)));
             return extent > 0 ? extent : fallback;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return fallback;
         }
     }
@@ -422,13 +422,17 @@ public final class DockablePanel extends JPanel {
     private Position savedPosition() {
         try {
             return Position.valueOf(preferences.getOrDefault(key(POSITION_SUFFIX), settings.defaultPosition().name()));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return settings.defaultPosition();
         }
     }
 
     private boolean userCollapsed() {
         return Boolean.parseBoolean(preferences.get(key(COLLAPSED_SUFFIX)));
+    }
+
+    private void setUserCollapsed(boolean collapsed) {
+        preferences.put(key(COLLAPSED_SUFFIX), Boolean.toString(collapsed));
     }
 
     private void floatPanel() {
@@ -443,7 +447,7 @@ public final class DockablePanel extends JPanel {
         add(workspace, BorderLayout.CENTER);
         revalidate();
         repaint();
-        preferences.put(key(COLLAPSED_SUFFIX), "false");
+        setUserCollapsed(false);
 
         JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this), settings.title(), Dialog.ModalityType.MODELESS);
         floatingWindow = dialog;
