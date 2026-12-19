@@ -1,10 +1,12 @@
 name: Review relay
 
 # A review starts no workflow of the default branch, so this one starts merge.yml there for the
-# reviews which matter: an approval, or a refusal of Sourcery.  merge.yml checks everything itself.
+# reviews which matter. merge.yml checks the verdict and every gate itself.
+# Devin also posts a commit status that can finish after the review is submitted.
 on:
   pull_request_review:
     types: [ submitted ]
+  status:
 
 permissions: {}
 
@@ -13,8 +15,11 @@ jobs:
     # merge.yml does not wait for the check of this name.
     name: Relay the review
     if: >-
+      github.event_name == 'pull_request_review' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      ((github.event.review.state == 'approved' &&
+      (github.event.review.user.login == 'devin-ai-integration[bot]' ||
+       github.event.review.user.login == 'cubic-dev-ai[bot]' ||
+       (github.event.review.state == 'approved' &&
         (github.event.review.user.login == 'sourcery-ai[bot]' ||
          github.event.review.user.login == 'coderabbitai[bot]')) ||
        (github.event.review.user.login == 'sourcery-ai[bot]' &&
@@ -31,3 +36,28 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: gh workflow run merge.yml --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pull_request="${PULL_REQUEST}"
+
+  relay-devin-status:
+    if: github.event_name == 'status' && github.event.context == 'Devin Review' && github.event.state != 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.event.sha }}
+        run: |
+          [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          pulls="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/pulls?per_page=100" \
+            --jq '.[] | select(.state == "open" and .head.sha == env.SHA and
+              .head.repo.full_name == env.REPOSITORY and .user.login == env.OWNER) | .number')"
+          while read -r pull; do
+            [[ -n "${pull}" ]] || continue
+            [[ "${pull}" =~ ^[0-9]+$ ]] || exit 1
+            gh workflow run merge.yml --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pull_request="${pull}"
+          done <<< "${pulls}"
