@@ -332,12 +332,18 @@ class TabbedPanelsTest {
             panel.tree.setModel(new DefaultTreeModel(root));
         }
 
+        private javax.swing.JSplitPane split() {
+            return ((DockablePanel) panel.getComponent(0)).getSplitPane();
+        }
+
         JTabbedPane leftTabs() {
-            return (JTabbedPane) ((javax.swing.JSplitPane) panel.getComponent(0)).getLeftComponent();
+            JPanel left = (JPanel) split().getLeftComponent();
+            return (JTabbedPane) ((java.awt.BorderLayout) left.getLayout()).getLayoutComponent(java.awt.BorderLayout.CENTER);
         }
 
         JTabbedPane pages() {
-            return ((TabbedPanel<?>) ((javax.swing.JSplitPane) panel.getComponent(0)).getRightComponent()).getTabbedPane();
+            JPanel right = (JPanel) split().getRightComponent();
+            return ((TabbedPanel<?>) right.getComponent(0)).getTabbedPane();
         }
     }
 

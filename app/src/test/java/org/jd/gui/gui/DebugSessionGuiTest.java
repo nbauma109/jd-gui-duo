@@ -9,10 +9,12 @@ package org.jd.gui.gui;
 
 import org.assertj.swing.core.GenericTypeMatcher;
 import org.assertj.swing.fixture.JMenuItemFixture;
+import org.assertj.swing.fixture.JButtonFixture;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
+import javax.swing.JButton;
 import javax.swing.JMenuItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,18 +60,52 @@ class DebugSessionGuiTest extends DebugGuiTestBase {
     void debuggerKeepsUpdatingAfterDocking() throws IOException {
         stopAtTheBreakpoint();
         try {
-            chooseDock("Dock Bottom");
+            chooseDock("UIRemoteDebug.dock", "Dock Bottom");
             assertThat(variableRows()).anyMatch(row -> row.startsWith("greeter"));
             clickMenu("Debug", "Step Over");
             waitForLocation("demo.Main.main() line: 8");
             waitUntil("the variables are updated in the bottom-docked panel", () -> variableRows().stream().anyMatch(row -> row.startsWith("greeter")));
         } finally {
-            chooseDock("Dock Right");
+            chooseDock("UIRemoteDebug.dock", "Dock Right");
         }
     }
 
-    private static void chooseDock(String label) {
-        button(window, "Dock...").click();
+    @Test
+    void bothFlapsKeepTheirPanelsHiddenUntilExplicitlyReopened() throws IOException {
+        stopAtTheBreakpoint();
+        try {
+            panelButton("UIRemoteDebug.flap").click();
+            waitUntil("the variables panel is hidden", () -> variableRows().isEmpty());
+            clickMenu("Debug", "Step Over");
+            waitForLocation("demo.Main.main() line: 8");
+            assertThat(variableRows()).isEmpty();
+            clickMenu("Debug", "Show Debug Panel");
+            waitUntil("the variables panel is visible again", () -> variableRows().stream().anyMatch(row -> row.startsWith("greeter")));
+
+            chooseDock("UIProjectExplorer.dock", "Dock Bottom");
+            assertThat(threadRows()).contains("demo.Main.main() line: 8");
+            panelButton("UIProjectExplorer.flap").click();
+            waitUntil("the threads panel is hidden", () -> threadRows().isEmpty());
+            clickMenu("Navigation", "Show Explorer Panel");
+            waitForLocation("demo.Main.main() line: 8");
+        } finally {
+            clickMenu("Debug", "Show Debug Panel");
+            clickMenu("Navigation", "Show Explorer Panel");
+            chooseDock("UIProjectExplorer.dock", "Dock Left");
+        }
+    }
+
+    private static JButtonFixture panelButton(String name) {
+        return window.button(new GenericTypeMatcher<JButton>(JButton.class) {
+            @Override
+            protected boolean isMatching(JButton candidate) {
+                return candidate.isShowing() && name.equals(candidate.getName());
+            }
+        });
+    }
+
+    private static void chooseDock(String dockName, String label) {
+        panelButton(dockName).click();
         JMenuItem item = robot.finder().find(new GenericTypeMatcher<JMenuItem>(JMenuItem.class) {
             @Override
             protected boolean isMatching(JMenuItem candidate) {

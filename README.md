@@ -288,11 +288,12 @@ If the code is misaligned, the numbers will appear in red.
 
 ![image](https://javadecompiler.org/jd-gui-duo/misaligned.png)
 
-## Remote debugging panel
+## Dockable panels
 
-Open the Variables, Breakpoints and Expressions panel with **Debug > Show Debug Panel**.
-Drag the divider between the panel and the editor to resize it. Use **Dock...** to place the panel on the left, right, top or bottom, or detach it into a resizable floating window.
-Closing the floating window docks it back at its previous edge. The docked position and horizontal and vertical sizes are saved in the configuration.
+Open the Project Explorer / Debug thread panel with **Navigation > Show Explorer Panel** when an archive is selected, or the Variables / Breakpoints / Expressions panel with **Debug > Show Debug Panel**.
+Drag either divider to resize its panel. Click the small triangle centered on the divider to collapse or expand the panel; the arrow points in the direction the panel will move.
+Use **Dock...** to place either panel on the left, right, top or bottom, or detach it into a resizable floating window.
+Closing the floating window docks it back at its previous edge. The docked position, horizontal and vertical sizes, and collapsed state are saved separately for each panel. A floating explorer follows its archive tab.
 
 ## Remove unnecessary casts
 
