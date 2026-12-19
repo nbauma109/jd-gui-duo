@@ -288,6 +288,12 @@ If the code is misaligned, the numbers will appear in red.
 
 ![image](https://javadecompiler.org/jd-gui-duo/misaligned.png)
 
+## Remote debugging panel
+
+Open the Variables, Breakpoints and Expressions panel with **Debug > Show Debug Panel**.
+Drag the divider between the panel and the editor to resize it. Use **Dock...** to place the panel on the left, right, top or bottom, or detach it into a resizable floating window.
+Closing the floating window docks it back at its previous edge. The docked position and horizontal and vertical sizes are saved in the configuration.
+
 ## Remove unnecessary casts
 
 This option uses the same feature as Eclipse to cleanup unnecessary casts.

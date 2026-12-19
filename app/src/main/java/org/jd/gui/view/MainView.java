@@ -37,6 +37,7 @@ import org.jd.gui.view.component.DebugValueTree;
 import org.jd.gui.view.component.IconButton;
 import org.jd.gui.view.component.LinelessTree;
 import org.jd.gui.view.component.ShadowPopupPanel;
+import org.jd.gui.view.component.panel.DebugPanelDock;
 import org.jd.gui.view.component.panel.MainTabbedPanel;
 
 import java.awt.BorderLayout;
@@ -143,7 +144,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private JTextField findEditor;
     private AbstractButton findNextButton;
     private AbstractButton findPreviousButton;
-    private JPanel debugVariablesPanel;
+    private DebugPanelDock debugPanelDock;
     private JTabbedPane debugTabbedPane;
     private JTree debugVariablesTree;
     private DefaultTreeModel debugVariablesTreeModel;
@@ -478,6 +479,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             menu.addSeparator();
             menu.add(toggleBreakpointAction);
             menu.add(inspectAction);
+            menu.addSeparator();
+            menu.add(newAction("Show Debug Panel", true, e -> debugPanelDock.showPanel()));
             menu = new JMenu("Help");
             menuBar.add(menu);
             if (browser) {
@@ -593,8 +596,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                 }
             });
             mainTabbedPanel.preferencesChanged(configuration.getPreferences());
-            panel.add(mainTabbedPanel, BorderLayout.CENTER);
-            panel.add(createDebugVariablesPanel(), BorderLayout.LINE_END);
+            debugPanelDock = new DebugPanelDock(mainTabbedPanel, createDebugVariablesPanel(), configuration.getPreferences(),
+                    List.of(resumeAction, disconnectAction, stepIntoAction, stepOverAction, stepReturnAction, dropToFrameAction, runToLineAction));
+            panel.add(debugPanelDock, BorderLayout.CENTER);
 
             panel.add(findPanel, BorderLayout.PAGE_END);
             mainFrame.add(panel);
@@ -1052,10 +1056,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             if (!variables.isEmpty()) {
                 debugTabbedPane.setSelectedIndex(0);
             }
-            debugVariablesPanel.setVisible(true);
-            debugVariablesPanel.revalidate();
-            debugVariablesPanel.repaint();
-            mainFrame.validate();
+            debugPanelDock.showPanel();
         });
     }
 
@@ -1113,10 +1114,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                         bp.length <= 3 || Boolean.parseBoolean(bp[3])));
             }
             breakpointListPanel.setBreakpoints(rows);
-            debugVariablesPanel.setVisible(true);
-            debugVariablesPanel.revalidate();
-            debugVariablesPanel.repaint();
-            mainFrame.validate();
+            debugPanelDock.showPanel();
         });
     }
 
@@ -1139,10 +1137,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private static final String EXPRESSIONS_TITLE = "Expressions";
 
     private JPanel createDebugVariablesPanel() {
-        debugVariablesPanel = new JPanel(new BorderLayout(0, 4));
+        JPanel debugVariablesPanel = new JPanel(new BorderLayout(0, 4));
         debugVariablesPanel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        debugVariablesPanel.setPreferredSize(new Dimension(440, 0));
-        debugVariablesPanel.setVisible(false);
 
         debugTabbedPane = new JTabbedPane();
 

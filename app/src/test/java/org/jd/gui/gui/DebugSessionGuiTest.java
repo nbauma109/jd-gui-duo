@@ -7,10 +7,13 @@
 
 package org.jd.gui.gui;
 
+import org.assertj.swing.core.GenericTypeMatcher;
+import org.assertj.swing.fixture.JMenuItemFixture;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
+import javax.swing.JMenuItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,6 +52,32 @@ class DebugSessionGuiTest extends DebugGuiTestBase {
         waitForLocation("demo.Main.main() line: 7");
 
         assertThat(threadRows()).contains("demo.Main.main() line: 7");
+    }
+
+    @Test
+    void debuggerKeepsUpdatingAfterDocking() throws IOException {
+        stopAtTheBreakpoint();
+        try {
+            chooseDock("Dock Bottom");
+            assertThat(variableRows()).anyMatch(row -> row.startsWith("greeter"));
+            clickMenu("Debug", "Step Over");
+            waitForLocation("demo.Main.main() line: 8");
+            waitUntil("the variables are updated in the bottom-docked panel", () -> variableRows().stream().anyMatch(row -> row.startsWith("greeter")));
+        } finally {
+            chooseDock("Dock Right");
+        }
+    }
+
+    private static void chooseDock(String label) {
+        button(window, "Dock...").click();
+        JMenuItem item = robot.finder().find(new GenericTypeMatcher<JMenuItem>(JMenuItem.class) {
+            @Override
+            protected boolean isMatching(JMenuItem candidate) {
+                return candidate.isShowing() && label.equals(candidate.getText());
+            }
+        });
+        new JMenuItemFixture(robot, item).click();
+        robot.waitForIdle();
     }
 
     @Test
