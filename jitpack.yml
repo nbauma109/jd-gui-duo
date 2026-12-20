@@ -18,7 +18,7 @@ install:
   - version="${version#jd-gui-duo-windows-}"
   - version="${version%.tar.xz}"
   - zip_file="assembler/target/jd-gui-duo-windows-$version.zip"
-  - "$JAVA_HOME/bin/jar" --create --no-manifest --no-compress --file "$zip_file" -C "$(dirname "$archive")" "$(basename "$archive")"
+  - $JAVA_HOME/bin/jar --create --no-manifest --no-compress --file "$zip_file" -C "$(dirname "$archive")" "$(basename "$archive")"
   - test "$(wc -c < "$zip_file")" -lt 104857600
   - ls -l "$archive" "$zip_file"
   - ./mvnw -N -B -s .github/maven-settings.xml org.apache.maven.plugins:maven-install-plugin:3.2.0:install-file -Dfile="$zip_file" -DgroupId=com.github.nbauma109 -DartifactId=jd-gui-duo -Dversion="$version" -Dpackaging=zip -Dclassifier=windows -DgeneratePom=false --no-transfer-progress
