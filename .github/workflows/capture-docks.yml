@@ -25,12 +25,12 @@ jobs:
       - name: Start desktop
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox x11-utils
+          sudo apt-get install -y xvfb openbox x11-utils x11-xserver-utils
           nohup Xvfb :99 -screen 0 1920x1080x24 -ac +extension XTEST > /tmp/xvfb.log 2>&1 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
           for i in $(seq 1 20); do DISPLAY=:99 xdpyinfo > /dev/null 2>&1 && break; sleep 0.5; done
           DISPLAY=:99 nohup openbox > /tmp/openbox.log 2>&1 &
-          DISPLAY=:99 xsetroot -solid '#e3e7ec'
+          DISPLAY=:99 xsetroot -solid '#e3e7ec' || true
           sleep 2
       - name: Capture the real app
         run: mvn --no-transfer-progress -B -Pgui-tests -pl app -am -Dtest=DockablePanelsScreenshotTest -Dsurefire.failIfNoSpecifiedTests=false test
