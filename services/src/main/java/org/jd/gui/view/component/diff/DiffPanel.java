@@ -900,9 +900,6 @@ public class DiffPanel extends JPanel {
 				if (start >= paintedEnd) {
 					break;
 				}
-				if (d.getLeftStart() == d.getLeftEnd() || d.getRightStart() == d.getRightEnd()) {
-					highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
-				}
 				if (isEqualSizeReplacement(d)) {
 					int firstLine = Math.max(start, paintedStart);
 					int lastLine = Math.min(end, paintedEnd);
@@ -912,6 +909,9 @@ public class DiffPanel extends JPanel {
 						int rightLine = original ? line + delta : line;
 						highlightReplacement(this, leftLine, rightLine);
 					}
+				}
+				else {
+					highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
 				}
 			}
 		}
