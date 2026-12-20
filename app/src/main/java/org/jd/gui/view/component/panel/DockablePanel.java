@@ -329,6 +329,92 @@ public final class DockablePanel extends JPanel {
             pane.doLayout();
         }
 
+        private record SizeLimits(int available, int sidebarMinimum, int workspaceMinimum) {
+            int clamp(int requested) {
+                return Math.clamp(requested, sidebarMinimum, available - workspaceMinimum);
+            }
+        }
+
+        private SizeLimits sizeLimits(JSplitPane pane) {
+            int available = Math.max(0, availableExtent(pane));
+            WorkspaceMinimum nested = workspaceMinimum(position.horizontal);
+            int ownSidebar = sidebarMinimum(position.horizontal);
+            int ownCompact = compactSidebar(position.horizontal);
+            int compactSidebars = ownCompact + nested.compactSidebar();
+            int compactWorkspace = nested.chrome() + COMPACT_EDITOR_EXTENT;
+            int compactTotal = compactWorkspace + compactSidebars;
+            // Keep the full editor target whenever the dock headers fit. At smaller sizes,
+            // reduce the editor target too; below the compact budget, share the remaining space.
+            int reserved = available < compactTotal ? share(available, compactWorkspace, compactSidebars)
+                    : Math.min(nested.chrome() + nested.editor(), available - compactSidebars);
+            int remaining = available - reserved;
+            int nestedMinimum = remaining < compactSidebars ? share(remaining, nested.compactSidebar(), ownCompact)
+                    : nested.compactSidebar() + Math.min(nested.sidebar() - nested.compactSidebar(),
+                            share(remaining - compactSidebars, nested.sidebar() - nested.compactSidebar(), ownSidebar - ownCompact));
+            int minimum = Math.min(ownSidebar, remaining - nestedMinimum);
+            return new SizeLimits(available, minimum, reserved + nestedMinimum);
+        }
+
+        private static int share(int budget, int part, int other) {
+            return part == 0 ? 0 : (int) ((long) budget * part / (part + other));
+        }
+
+        private void applyMinimums(SizeLimits limits) {
+            setMinimumIfChanged(sidebar, position.horizontal ? new Dimension(limits.sidebarMinimum(), SIDEBAR_MIN_HEIGHT)
+                    : new Dimension(SIDEBAR_MIN_WIDTH, limits.sidebarMinimum()));
+            setMinimumIfChanged(workspace, position.horizontal ? new Dimension(limits.workspaceMinimum(), EDITOR_MIN_HEIGHT)
+                    : new Dimension(EDITOR_MIN_WIDTH, limits.workspaceMinimum()));
+        }
+
+        private static void setMinimumIfChanged(JComponent component, Dimension minimum) {
+            if (!component.getMinimumSize().equals(minimum)) {
+                component.setMinimumSize(minimum);
+            }
+        }
+
+        private int availableExtent(JSplitPane pane) {
+            Insets insets = pane.getInsets();
+            return position.horizontal ? pane.getWidth() - insets.left - insets.right - pane.getDividerSize()
+                    : pane.getHeight() - insets.top - insets.bottom - pane.getDividerSize();
+        }
+
+        private int startInset(JSplitPane pane) {
+            return position.horizontal ? pane.getInsets().left : pane.getInsets().top;
+        }
+
+        private int dividerLocation(JSplitPane pane, SizeLimits limits, int requestedExtent) {
+            int extent = limits.clamp(requestedExtent);
+            return startInset(pane) + (position.first ? extent : limits.available() - extent);
+        }
+
+        private int rememberRequestedLocation(JSplitPane pane, int requestedLocation) {
+            SizeLimits limits = sizeLimits(pane);
+            if (limits.available() <= 0) {
+                return requestedLocation;
+            }
+            int location = requestedLocation - startInset(pane);
+            int extent = limits.clamp(position.first ? location : limits.available() - location);
+            int boundedLocation = dividerLocation(pane, limits, extent);
+            if (extent > 0 && pane.getUI().getDividerLocation(pane) != boundedLocation) {
+                preferences.put(extentKey(), Integer.toString(extent));
+            }
+            return boundedLocation;
+        }
+
+        private String extentKey() {
+            return key(position.horizontal ? WIDTH_SUFFIX : HEIGHT_SUFFIX);
+        }
+
+        private int savedExtent() {
+            int fallback = position.horizontal ? settings.defaultWidth() : 240;
+            try {
+                int extent = Integer.parseInt(preferences.getOrDefault(extentKey(), Integer.toString(fallback)));
+                return extent > 0 ? extent : fallback;
+            } catch (NumberFormatException _) {
+                return fallback;
+            }
+        }
+
         private void positionFlap() {
             // Actual component bounds track continuous divider drags and window resizing even when
             // a look and feel does not update the divider-location property during a resize.
@@ -434,12 +520,6 @@ public final class DockablePanel extends JPanel {
         }
     }
 
-    private record SizeLimits(int available, int sidebarMinimum, int workspaceMinimum) {
-        int clamp(int requested) {
-            return Math.clamp(requested, sidebarMinimum, available - workspaceMinimum);
-        }
-    }
-
     /** The selected archive contributes its dividers, tab chrome and sidebar to the outer split. */
     private record WorkspaceMinimum(int chrome, int editor, int sidebar, int compactSidebar) {
         WorkspaceMinimum withChrome(int extent) {
@@ -449,30 +529,6 @@ public final class DockablePanel extends JPanel {
         WorkspaceMinimum withSidebar(int extent, int compact) {
             return new WorkspaceMinimum(chrome, editor, sidebar + extent, compactSidebar + compact);
         }
-    }
-
-    private SizeLimits sizeLimits(JSplitPane pane) {
-        int available = Math.max(0, availableExtent(pane));
-        WorkspaceMinimum nested = workspaceMinimum(position.horizontal);
-        int ownSidebar = sidebarMinimum(position.horizontal);
-        int ownCompact = compactSidebar(position.horizontal);
-        int compactSidebars = ownCompact + nested.compactSidebar();
-        int compactWorkspace = nested.chrome() + COMPACT_EDITOR_EXTENT;
-        int compactTotal = compactWorkspace + compactSidebars;
-        // Keep the full editor target whenever the dock headers fit. At smaller sizes,
-        // reduce the editor target too; below the compact budget, share the remaining space.
-        int reserved = available < compactTotal ? share(available, compactWorkspace, compactSidebars)
-                : Math.min(nested.chrome() + nested.editor(), available - compactSidebars);
-        int remaining = available - reserved;
-        int nestedMinimum = remaining < compactSidebars ? share(remaining, nested.compactSidebar(), ownCompact)
-                : nested.compactSidebar() + Math.min(nested.sidebar() - nested.compactSidebar(),
-                        share(remaining - compactSidebars, nested.sidebar() - nested.compactSidebar(), ownSidebar - ownCompact));
-        int minimum = Math.min(ownSidebar, remaining - nestedMinimum);
-        return new SizeLimits(available, minimum, reserved + nestedMinimum);
-    }
-
-    private static int share(int budget, int part, int other) {
-        return part == 0 ? 0 : (int) ((long) budget * part / (part + other));
     }
 
     private WorkspaceMinimum workspaceMinimum(boolean horizontal) {
@@ -508,64 +564,8 @@ public final class DockablePanel extends JPanel {
         return horizontal ? SIDEBAR_MIN_WIDTH : SIDEBAR_MIN_HEIGHT;
     }
 
-    private void applyMinimums(SizeLimits limits) {
-        setMinimumIfChanged(sidebar, position.horizontal ? new Dimension(limits.sidebarMinimum(), SIDEBAR_MIN_HEIGHT)
-                : new Dimension(SIDEBAR_MIN_WIDTH, limits.sidebarMinimum()));
-        setMinimumIfChanged(workspace, position.horizontal ? new Dimension(limits.workspaceMinimum(), EDITOR_MIN_HEIGHT)
-                : new Dimension(EDITOR_MIN_WIDTH, limits.workspaceMinimum()));
-    }
-
-    private static void setMinimumIfChanged(JComponent component, Dimension minimum) {
-        if (!component.getMinimumSize().equals(minimum)) {
-            component.setMinimumSize(minimum);
-        }
-    }
-
-    private int availableExtent(JSplitPane pane) {
-        Insets insets = pane.getInsets();
-        return position.horizontal ? pane.getWidth() - insets.left - insets.right - pane.getDividerSize()
-                : pane.getHeight() - insets.top - insets.bottom - pane.getDividerSize();
-    }
-
-    private int startInset(JSplitPane pane) {
-        return position.horizontal ? pane.getInsets().left : pane.getInsets().top;
-    }
-
-    private int dividerLocation(JSplitPane pane, SizeLimits limits, int requestedExtent) {
-        int extent = limits.clamp(requestedExtent);
-        return startInset(pane) + (position.first ? extent : limits.available() - extent);
-    }
-
-    private int rememberRequestedLocation(JSplitPane pane, int requestedLocation) {
-        SizeLimits limits = sizeLimits(pane);
-        if (limits.available() <= 0) {
-            return requestedLocation;
-        }
-        int location = requestedLocation - startInset(pane);
-        int extent = limits.clamp(position.first ? location : limits.available() - location);
-        int boundedLocation = dividerLocation(pane, limits, extent);
-        if (extent > 0 && pane.getUI().getDividerLocation(pane) != boundedLocation) {
-            preferences.put(extentKey(), Integer.toString(extent));
-        }
-        return boundedLocation;
-    }
-
     private String key(String suffix) {
         return settings.prefix() + suffix;
-    }
-
-    private String extentKey() {
-        return key(position.horizontal ? WIDTH_SUFFIX : HEIGHT_SUFFIX);
-    }
-
-    private int savedExtent() {
-        int fallback = position.horizontal ? settings.defaultWidth() : 240;
-        try {
-            int extent = Integer.parseInt(preferences.getOrDefault(extentKey(), Integer.toString(fallback)));
-            return extent > 0 ? extent : fallback;
-        } catch (NumberFormatException _) {
-            return fallback;
-        }
     }
 
     private Position savedPosition() {
