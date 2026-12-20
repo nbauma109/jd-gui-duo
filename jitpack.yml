@@ -8,3 +8,18 @@ install:
   - curl --connect-timeout 10 --max-time 60 -fsIo /dev/null "$MVNW_REPOURL/org/apache/maven/apache-maven/${M3_VERSION}/apache-maven-${M3_VERSION}-bin.zip" || export MVNW_REPOURL=https://repo.maven.apache.org/maven2
   - mvn -B -s .github/maven-settings.xml wrapper:wrapper -Dmaven=${M3_VERSION} --no-transfer-progress
   - ./mvnw -B -s .github/maven-settings.xml install -DskipTests -Dsigning.disabled=true --no-transfer-progress
+  # Temporary controlled JitPack collector experiment; keep the TAR.XZ unchanged.
+  - set -e
+  - set -- assembler/target/jd-gui-duo-windows-*.tar.xz
+  - test "$#" -eq 1
+  - test -f "$1"
+  - archive="$1"
+  - version="${archive##*/}"
+  - version="${version#jd-gui-duo-windows-}"
+  - version="${version%.tar.xz}"
+  - zip_file="assembler/target/jd-gui-duo-windows-$version.zip"
+  - "$JAVA_HOME/bin/jar" --create --no-manifest --no-compress --file "$zip_file" -C "$(dirname "$archive")" "$(basename "$archive")"
+  - test "$(wc -c < "$zip_file")" -lt 104857600
+  - ls -l "$archive" "$zip_file"
+  - ./mvnw -N -B -s .github/maven-settings.xml org.apache.maven.plugins:maven-install-plugin:3.2.0:install-file -Dfile="$zip_file" -DgroupId=com.github.nbauma109 -DartifactId=jd-gui-duo -Dversion="$version" -Dpackaging=zip -Dclassifier=windows -DgeneratePom=false --no-transfer-progress
+  - ls -l "$HOME/.m2/repository/com/github/nbauma109/jd-gui-duo/$version/"
