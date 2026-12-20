@@ -22,7 +22,7 @@ import org.jd.gui.util.ImageUtil;
 import org.jd.gui.util.decompiler.ContainerLoader;
 import org.jd.gui.util.loader.LoaderUtils;
 import org.jd.gui.view.SelectLocationView;
-import org.netbeans.modules.editor.java.JavaKit;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 
 import com.heliosdecompiler.transformerapi.StandardTransformers;
 import com.heliosdecompiler.transformerapi.common.Loader;
@@ -56,7 +56,8 @@ import static javax.swing.JOptionPane.YES_NO_OPTION;
 import static javax.swing.JOptionPane.YES_OPTION;
 import static org.jd.gui.util.decompiler.GuiPreferences.DECOMPILE_ENGINE;
 
-import de.cismet.custom.visualdiff.DiffPanel;
+import org.jd.gui.util.ThemeUtil;
+import org.jd.gui.view.component.diff.DiffPanel;
 import jd.core.ClassUtil;
 import jd.core.DecompilationResult;
 import jd.core.preferences.Preferences;
@@ -112,11 +113,12 @@ public class SelectLocationController {
         if (entries.size() == 2 && JOptionPane.showConfirmDialog(null, message, "Compare JAVA source files ?", YES_NO_OPTION, QUESTION_MESSAGE, icon) == YES_OPTION) {
             JFrame diffFrame = new JFrame("Comparison view for class " + className);
             ImageUtil.addJDIconsToFrame(diffFrame);
-            DiffPanel diffPanel = new DiffPanel(diffFrame);
+            DiffPanel diffPanel = new DiffPanel();
+            ThemeUtil.applyTheme(api.getPreferences(), diffPanel);
             try {
                 String contentLeft = getContent(pair[0]);
                 String contentRight = getContent(pair[1]);
-                diffPanel.setLeftAndRight(contentLeft, JavaKit.JAVA_MIME_TYPE, fileNameLeft, contentRight, JavaKit.JAVA_MIME_TYPE, fileNameRight);
+                diffPanel.setLeftAndRight(contentLeft, SyntaxConstants.SYNTAX_STYLE_JAVA, fileNameLeft, contentRight, SyntaxConstants.SYNTAX_STYLE_JAVA, fileNameRight);
                 diffFrame.getContentPane().add(diffPanel);
                 Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
                 diffFrame.setLocation((int) Math.round(screenSize.getWidth() / 6.0), (int) Math.round(screenSize.getHeight() / 6.0));

@@ -49,7 +49,7 @@ import javax.swing.ToolTipManager;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
 
 public class TabbedPanel<T extends JComponent & UriGettable> extends JPanel implements PreferencesChangeListener {
 

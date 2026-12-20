@@ -46,7 +46,7 @@ import static org.jd.gui.util.decompiler.GuiPreferences.SELECTION_HIGHLIGHT_COLO
 import static org.jd.gui.util.decompiler.GuiPreferences.SELECTED_WORD_HIGHLIGHT_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.SELECTED_WORD_HIGHLIGHT_ENABLED;
 
-import de.cismet.custom.visualdiff.ConfigFileUtil;
+import org.jd.gui.util.ConfigFileUtil;
 
 import static jd.core.preferences.Preferences.JD_CORE_VERSION;
 

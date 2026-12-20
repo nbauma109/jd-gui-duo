@@ -12,6 +12,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil
 import org.jd.gui.api.API;
 import org.jd.gui.util.KeyBindings.Binding;
 import org.jd.gui.util.decompiler.GuiPreferences;
+import org.jd.gui.view.component.diff.DiffPanel;
 
 import java.awt.Component;
 import java.awt.Font;
@@ -58,6 +59,32 @@ public class ThemeUtil {
         applyFontPreferences(preferences, rSyntaxTextArea);
         releaseDebugShortcuts(preferences, rSyntaxTextArea);
         return rSyntaxTextArea;
+    }
+
+    public static DiffPanel applyTheme(Map<String, String> preferences, DiffPanel diffPanel) {
+        String themeResource = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"))
+            ? "rsyntaxtextarea/themes/dark.xml"
+            : "rsyntaxtextarea/themes/eclipse.xml";
+        try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
+            if (resourceAsStream != null) {
+                Theme theme = Theme.load(resourceAsStream);
+                diffPanel.applyTheme(theme);
+            }
+        } catch (IOException e) {
+            ExceptionUtil.printStackTrace(e);
+        }
+        String family = preferences.get(GuiPreferences.FONT_FAMILY_KEY);
+        String fontSize = preferences.get(GuiPreferences.FONT_SIZE_KEY);
+        int size = 12;
+        if (fontSize != null) {
+            try {
+                size = Math.round(Float.parseFloat(fontSize));
+            } catch (Exception e) {
+                ExceptionUtil.printStackTrace(e);
+            }
+        }
+        diffPanel.setEditorFont(new Font(family == null || family.isBlank() ? Font.MONOSPACED : family, Font.PLAIN, size));
+        return diffPanel;
     }
 
     public static void applyFontPreferences(Map<String, String> preferences, RSyntaxTextArea rSyntaxTextArea) {

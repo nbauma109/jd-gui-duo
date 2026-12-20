@@ -1,0 +1,1004 @@
+/*
+ * This library is distributed under a modified BSD license.  See the included
+ * LICENSE file for details.
+ */
+package org.jd.gui.view.component.diff;
+
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Path2D;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSplitPane;
+import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultHighlighter;
+
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rsyntaxtextarea.Theme;
+import org.fife.ui.rtextarea.RTextScrollPane;
+
+
+/**
+ * Read-only, side-by-side syntax comparison. Construct and use on the Swing
+ * event dispatch thread. Listen for changes to the "comparing" property
+ * to read results or a failure after background computation.
+ */
+public class DiffPanel extends JPanel {
+
+	private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
+	private static final Color INSERTED_LIGHT = new Color(229, 242, 229);
+	private static final Color DELETED_LIGHT = new Color(255, 229, 229);
+	private static final Color CHANGED_LIGHT = new Color(229, 242, 255);
+	private static final Color INSERTED_DARK = new Color(40, 80, 40);
+	private static final Color DELETED_DARK = new Color(80, 40, 40);
+	private static final Color CHANGED_DARK = new Color(40, 70, 100);
+	private static final Color INSERTED_EDGE = new Color(0x269453);
+	private static final Color DELETED_EDGE = new Color(0xd34754);
+	private static final Color CHANGED_EDGE = new Color(0x3984d8);
+
+	private final Side left = new Side();
+	private final Side right = new Side();
+	private final Comparison split = new Comparison();
+	private final Overview overview = new Overview();
+	private final JButton previous = DiffIcon.PREVIOUS.button("Previous");
+	private final JButton next = DiffIcon.NEXT.button("Next");
+	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace", true);
+	private final JLabel status = new JLabel("Select two texts");
+	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
+	private SwingWorker<List<Difference>, Void> worker;
+	private List<Difference> differences = List.of();
+	private int current = -1;
+	private boolean syncing;
+	private Side lastScrolled = left;
+	private Throwable failure;
+
+
+	/**
+	 * Creates an empty comparison using {@link MyersDiffAlgorithm}.
+	 * When both panes use XML syntax, the default comparison prefers
+	 * whole elements for otherwise equivalent insertions and deletions.
+	 */
+	public DiffPanel() {
+		super(new BorderLayout());
+		JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+		previous.addActionListener(e -> selectDifference(current - 1));
+		next.addActionListener(e -> selectDifference(current + 1));
+		previous.setEnabled(false);
+		next.setEnabled(false);
+		navigation.add(previous);
+		navigation.add(next);
+		navigation.add(status);
+		JCheckBox whitespace = new JCheckBox("Show whitespace");
+		whitespace.addItemListener(e -> {
+			left.showWhitespace(whitespace.isSelected());
+			right.showWhitespace(whitespace.isSelected());
+		});
+		navigation.add(whitespace);
+		ignoreWhitespace.addItemListener(e -> refresh());
+		navigation.add(ignoreWhitespace);
+		add(navigation, BorderLayout.NORTH);
+		add(split);
+		add(overview, BorderLayout.LINE_END);
+		left.scroll.getVerticalScrollBar().addAdjustmentListener(e -> sync(left, right));
+		right.scroll.getVerticalScrollBar().addAdjustmentListener(e -> sync(right, left));
+		DiffKeyBinding.PREVIOUS_DIFFERENCE.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, () -> {
+			if (current > 0) {
+				selectDifference(current - 1);
+			}
+		});
+		DiffKeyBinding.NEXT_DIFFERENCE.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, () -> {
+			if (current + 1 < differences.size()) {
+				selectDifference(current + 1);
+			}
+		});
+	}
+
+
+	@Override
+	public void updateUI() {
+		super.updateUI();
+		if (left != null) {
+			DiffKeyBinding.PREVIOUS_DIFFERENCE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			DiffKeyBinding.NEXT_DIFFERENCE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			left.refreshShortcuts();
+			right.refreshShortcuts();
+		}
+	}
+
+
+	/**
+	 * Applies an {@link RSyntaxTextArea} {@link Theme} to both diff panes.
+	 * The caller owns theme selection (for example, switching between light
+	 * and dark themes).
+	 *
+	 * @param theme The theme to apply.
+	 */
+	public void applyTheme(Theme theme) {
+		Objects.requireNonNull(theme);
+		theme.apply(left.area);
+		theme.apply(right.area);
+		left.area.setHighlightCurrentLine(false);
+		right.area.setHighlightCurrentLine(false);
+		refreshAppearance();
+	}
+
+
+	/**
+	 * Sets the font used by both diff editor panes and refreshes line
+	 * highlights and connectors.
+	 *
+	 * @param font The editor font to apply.
+	 */
+	public void setEditorFont(Font font) {
+		Objects.requireNonNull(font);
+		applyEditorFont(left, font);
+		applyEditorFont(right, font);
+		refreshAppearance();
+	}
+
+
+	private static void applyEditorFont(Side side, Font font) {
+		side.area.setFont(font);
+		if (!font.isBold()) {
+			var scheme = side.area.getSyntaxScheme();
+			for (int i = 0; i < scheme.getStyleCount(); i++) {
+				var style = scheme.getStyle(i);
+				if (style != null && style.font != null && style.font.isBold()) {
+					style.font = style.font.deriveFont(style.font.getStyle() & ~Font.BOLD);
+				}
+			}
+		}
+		side.scroll.getGutter().setLineNumberFont(font);
+	}
+
+
+	private void refreshAppearance() {
+		left.paintedEnd = 0;
+		right.paintedEnd = 0;
+		left.updateHighlights();
+		right.updateHighlights();
+		split.repaint();
+		overview.repaint();
+	}
+
+
+	private boolean isDarkEditorBackground() {
+		Color bg = left.area.getBackground();
+		if (bg == null) {
+			return false;
+		}
+		double luminance = 0.2126 * bg.getRed() + 0.7152 * bg.getGreen() + 0.0722 * bg.getBlue();
+		return luminance < 128;
+	}
+
+
+	/**
+	 * Replaces the comparison strategy and recomputes any current comparison.
+	 * The panel displays the supplied strategy's ranges without adjustment.
+	 *
+	 * @param algorithm Line comparison strategy.
+	 */
+	public void setDiffAlgorithm(DiffAlgorithm algorithm) {
+		this.algorithm = Objects.requireNonNull(algorithm);
+		refresh();
+	}
+
+
+	/**
+	 * Sets both inputs and compares them in a single update.
+	 *
+	 * @param original Original text.
+	 * @param originalStyle Original syntax style.
+	 * @param originalTitle Original heading.
+	 * @param revised Revised text.
+	 * @param revisedStyle Revised syntax style.
+	 * @param revisedTitle Revised heading.
+	 */
+	public void setLeftAndRight(String original, String originalStyle, String originalTitle,
+			String revised, String revisedStyle, String revisedTitle) {
+		left.setContent(original, originalStyle, originalTitle);
+		right.setContent(revised, revisedStyle, revisedTitle);
+		refresh();
+	}
+
+
+	/**
+	 * Replaces the original text and compares if both sides are available.
+	 *
+	 * @param text Original text.
+	 * @param style Syntax style.
+	 * @param title Heading.
+	 */
+	public void setLeft(String text, String style, String title) {
+		left.setContent(text, style, title);
+		refresh();
+	}
+
+
+	/**
+	 * Replaces the revised text and compares if both sides are available.
+	 *
+	 * @param text Revised text.
+	 * @param style Syntax style.
+	 * @param title Heading.
+	 */
+	public void setRight(String text, String style, String title) {
+		right.setContent(text, style, title);
+		refresh();
+	}
+
+
+	/**
+	 * Returns whether a comparison is pending.
+	 *
+	 * @return Whether the panel is comparing.
+	 */
+	public boolean isComparing() {
+		return worker != null;
+	}
+
+
+	/**
+	 * Returns the last failure, cleared when starting a comparison.
+	 *
+	 * @return The failure or null.
+	 */
+	public Throwable getFailure() {
+		return failure;
+	}
+
+
+	/**
+	 * Returns the most recent changes, empty while computing.
+	 *
+	 * @return Immutable list of changes.
+	 */
+	public List<Difference> getDifferences() {
+		return differences;
+	}
+
+
+	/**
+	 * Navigates to a change in both panes.
+	 *
+	 * @param index Zero-based index in the current result.
+	 */
+	public void selectDifference(int index) {
+		Difference change = differences.get(index);
+		current = index;
+		previous.setEnabled(index > 0);
+		next.setEnabled(index + 1 < differences.size());
+		status.setText((index + 1) + " / " + differences.size());
+		syncing = true;
+		try {
+			int[] columns = isSingleLineReplacement(change) ?
+				prefixEnds(left.lines.get(change.getLeftStart()), right.lines.get(change.getRightStart())) :
+				new int[2];
+			left.reveal(change.getLeftStart(), change.getLeftEnd(), columns[0]);
+			right.reveal(change.getRightStart(), change.getRightEnd(), columns[1]);
+			split.repaint();
+			overview.repaint();
+		} finally {
+			syncing = false;
+		}
+	}
+
+
+	private void refresh() {
+		boolean pending = isComparing();
+		SwingWorker<?, ?> old = worker;
+		worker = null;
+		if (old != null) {
+			old.cancel(true);
+		}
+		failure = null;
+		differences = List.of();
+		current = -1;
+		previous.setEnabled(false);
+		next.setEnabled(false);
+		left.pendingStart = -1;
+		right.pendingStart = -1;
+		left.clearHighlights();
+		right.clearHighlights();
+		split.repaint();
+		overview.repaint();
+		List<String> a = left.lines;
+		List<String> b = right.lines;
+		if (a == null || b == null) {
+			return;
+		}
+		boolean ignore = ignoreWhitespace.isSelected();
+		DiffAlgorithm strategy = algorithm;
+		boolean alignXml = strategy == DEFAULT_ALGORITHM &&
+			SyntaxConstants.SYNTAX_STYLE_XML.equals(left.area.getSyntaxEditingStyle()) &&
+			SyntaxConstants.SYNTAX_STYLE_XML.equals(right.area.getSyntaxEditingStyle());
+		status.setText("Comparing…");
+		worker = new SwingWorker<>() {
+			@Override
+			protected List<Difference> doInBackground() {
+				List<String> original = ignore ? withoutWhitespace(a) : a;
+				List<String> revised = ignore ? withoutWhitespace(b) : b;
+				List<Difference> result = List.copyOf(strategy.compare(original, revised));
+				if (alignXml) {
+					result = XmlDiffAlignment.align(a, b, result);
+				}
+				validateRanges(result, a.size(), b.size());
+				return result;
+			}
+
+			@Override
+			protected void done() {
+				if (worker != this) {
+					return;
+				}
+				try {
+					display(get());
+				} catch (ExecutionException e) {
+					failure = e.getCause();
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					failure = e;
+				}
+				if (failure != null) {
+					status.setText("Comparison failed");
+				}
+				worker = null;
+				if (differences.isEmpty()) {
+					sync(lastScrolled, lastScrolled == left ? right : left);
+				}
+				DiffPanel.this.firePropertyChange("comparing", true, false);
+			}
+		};
+		worker.execute();
+		firePropertyChange("comparing", pending, true);
+	}
+
+
+	// Keep one comparison key per source line so providers return original coordinates.
+	private static List<String> withoutWhitespace(List<String> lines) {
+		List<String> keys = new ArrayList<>(lines.size());
+		for (String line : lines) {
+			if (Thread.currentThread().isInterrupted()) {
+				throw new CancellationException();
+			}
+			StringBuilder key = new StringBuilder(line.length());
+			for (int i = 0; i < line.length(); i++) {
+				char ch = line.charAt(i);
+				if (!Character.isWhitespace(ch)) {
+					key.append(ch);
+				}
+			}
+			keys.add(key.length() == line.length() ? line : key.toString());
+		}
+		return List.copyOf(keys);
+	}
+
+
+	private static void validateRanges(List<Difference> result, int a, int b) {
+		int x = 0;
+		int y = 0;
+		for (Difference d : result) {
+			if (d.getLeftStart() < x || d.getLeftStart() - x != d.getRightStart() - y ||
+					d.getLeftEnd() > a || d.getRightEnd() > b) {
+				throw new IllegalArgumentException("Invalid difference sequence");
+			}
+			x = d.getLeftEnd();
+			y = d.getRightEnd();
+		}
+		if (a - x != b - y) {
+			throw new IllegalArgumentException("Unpaired trailing lines");
+		}
+	}
+
+
+	private void display(List<Difference> result) {
+		differences = result;
+		left.updateHighlights();
+		right.updateHighlights();
+		if (result.isEmpty()) {
+			status.setText("No differences");
+		}
+		else {
+			selectDifference(0);
+		}
+	}
+
+
+	private static boolean isSingleLineReplacement(Difference d) {
+		return d.getLeftEnd() - d.getLeftStart() == 1 && d.getRightEnd() - d.getRightStart() == 1;
+	}
+
+
+	private static boolean isEqualSizeReplacement(Difference d) {
+		int leftCount = d.getLeftEnd() - d.getLeftStart();
+		return leftCount > 0 && leftCount == d.getRightEnd() - d.getRightStart();
+	}
+
+
+	// Ignored indentation can give the same prefix two different source offsets.
+	private int[] prefixEnds(String a, String b) {
+		int x = 0;
+		int y = 0;
+		while (true) {
+			if (ignoreWhitespace.isSelected()) {
+				while (x < a.length() && Character.isWhitespace(a.charAt(x))) {
+					x++;
+				}
+				while (y < b.length() && Character.isWhitespace(b.charAt(y))) {
+					y++;
+				}
+			}
+			if (x == a.length() || y == b.length() || a.codePointAt(x) != b.codePointAt(y)) {
+				return new int[] {x, y};
+			}
+			int length = Character.charCount(a.codePointAt(x));
+			x += length;
+			y += length;
+		}
+	}
+
+
+	// Tokenize a line into words, whitespace runs (when not ignored), and single
+	// punctuation chars so Myers diff can align shared tokens inside modified lines.
+	private List<int[]> tokenizeLine(String line) {
+		boolean skipWhitespace = ignoreWhitespace.isSelected();
+		List<int[]> spans = new ArrayList<>();
+		int i = 0;
+		while (i < line.length()) {
+			int cp = line.codePointAt(i);
+			int len = Character.charCount(cp);
+			if (Character.isLetterOrDigit(cp) || cp == '_') {
+				int start = i;
+				i += len;
+				while (i < line.length()) {
+					int next = line.codePointAt(i);
+					if (!Character.isLetterOrDigit(next) && next != '_') {
+						break;
+					}
+					i += Character.charCount(next);
+				}
+				spans.add(new int[] {start, i});
+			}
+			else if (Character.isWhitespace(cp)) {
+				int start = i;
+				i += len;
+				while (i < line.length()) {
+					int next = line.codePointAt(i);
+					if (!Character.isWhitespace(next)) {
+						break;
+					}
+					i += Character.charCount(next);
+				}
+				if (!skipWhitespace) {
+					spans.add(new int[] {start, i});
+				}
+			}
+			else {
+				spans.add(new int[] {i, i + len});
+				i += len;
+			}
+		}
+		return spans;
+	}
+
+
+	private static List<String> sliceTokens(String line, List<int[]> spans) {
+		List<String> tokens = new ArrayList<>(spans.size());
+		for (int[] span : spans) {
+			tokens.add(line.substring(span[0], span[1]));
+		}
+		return tokens;
+	}
+
+
+	// Emphasize differing tokens inside a paired replacement line using the
+	// same Myers diff algorithm, matching insertion/deletion/update colors.
+	private void highlightReplacement(Side side, int x, int y) {
+		String a = left.lines.get(x);
+		String b = right.lines.get(y);
+		List<int[]> spansA = tokenizeLine(a);
+		List<int[]> spansB = tokenizeLine(b);
+		List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
+		if (inline.isEmpty()) {
+			return;
+		}
+		for (Difference d : inline) {
+			Color fill = fillColorFor(d);
+			if (side == left && d.getLeftStart() < d.getLeftEnd()) {
+				left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], fill);
+			}
+			else if (side == right && d.getRightStart() < d.getRightEnd()) {
+				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
+			}
+		}
+	}
+
+
+	private void sync(Side source, Side target) {
+		if (syncing) {
+			return;
+		}
+		lastScrolled = source;
+		if (isComparing()) {
+			return;
+		}
+		syncing = true;
+		try {
+			double line = source.scroll.getVerticalScrollBar().getValue() / (double)source.area.getLineHeight();
+			double mapped = mapLine(line, source == left);
+			target.scroll.getVerticalScrollBar().setValue((int)Math.round(mapped * target.area.getLineHeight()));
+		} finally {
+			syncing = false;
+		}
+	}
+
+
+	// Interpolate inside replacements and preserve the offset in unchanged runs.
+	double mapLine(double line, boolean fromLeft) {
+		if (differences.isEmpty()) {
+			return line;
+		}
+		int index = firstMatching(d -> (fromLeft ? d.getLeftEnd() : d.getRightEnd()) > line);
+		if (index == differences.size()) {
+			return line + (fromLeft ? 1 : -1) * (right.lines.size() - left.lines.size());
+		}
+		Difference d = differences.get(index);
+		int start = fromLeft ? d.getLeftStart() : d.getRightStart();
+		int otherStart = fromLeft ? d.getRightStart() : d.getLeftStart();
+		if (line < start) {
+			return line + otherStart - start;
+		}
+		int end = fromLeft ? d.getLeftEnd() : d.getRightEnd();
+		int otherEnd = fromLeft ? d.getRightEnd() : d.getLeftEnd();
+		return otherStart + (line - start) * (otherEnd - otherStart) / (end - start);
+	}
+
+
+	// Both sets of coordinates are monotonic, including empty ranges.
+	private int firstMatching(Predicate<Difference> condition) {
+		int low = 0;
+		int high = differences.size();
+		while (low < high) {
+			int mid = (low + high) >>> 1;
+			if (condition.test(differences.get(mid))) {
+				high = mid;
+			}
+			else {
+				low = mid + 1;
+			}
+		}
+		return low;
+	}
+
+
+	private static Color colorFor(Difference d) {
+		if (d.getLeftStart() == d.getLeftEnd()) {
+			return INSERTED_EDGE;
+		}
+		return d.getRightStart() == d.getRightEnd() ? DELETED_EDGE : CHANGED_EDGE;
+	}
+
+
+	private Color fillColorFor(Difference d) {
+		boolean dark = isDarkEditorBackground();
+		if (d.getLeftStart() == d.getLeftEnd()) {
+			return dark ? INSERTED_DARK : INSERTED_LIGHT;
+		}
+		if (d.getRightStart() == d.getRightEnd()) {
+			return dark ? DELETED_DARK : DELETED_LIGHT;
+		}
+		return dark ? CHANGED_DARK : CHANGED_LIGHT;
+	}
+
+
+	// Draw over the native divider so it remains draggable under any look and feel.
+	private final class Comparison extends JSplitPane {
+
+		Comparison() {
+			super(HORIZONTAL_SPLIT, left, right);
+			setResizeWeight(0.5);
+			setDividerSize(32);
+		}
+
+
+		@Override
+		protected boolean isPaintingOrigin() {
+			return true;
+		}
+
+
+		@Override
+		protected void paintChildren(Graphics graphics) {
+			super.paintChildren(graphics);
+			Graphics2D g = (Graphics2D)graphics.create();
+			Graphics original = graphics.create();
+			Graphics revised = graphics.create();
+			try {
+				Rectangle a = left.boundsIn(this);
+				Rectangle b = right.boundsIn(this);
+				int x = left.getX() + left.getWidth();
+				int width = right.getX() - x;
+				original.clipRect(a.x, a.y, a.width, a.height);
+				revised.clipRect(b.x, b.y, b.width, b.height);
+				int top = Math.max(a.y, b.y);
+				int bottom = Math.max(a.y + a.height, b.y + b.height);
+				int edge = a.x + a.width;
+				g.clipRect(edge, top, b.x - edge, Math.min(a.y + a.height, b.y + b.height) - top);
+				g.setColor(getBackground());
+				g.fillRect(x, top, width, bottom - top);
+				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				int first = firstMatching(d -> a.y + left.y(d.getLeftEnd()) >= top ||
+					b.y + right.y(d.getRightEnd()) >= top);
+				for (int i = first; i < differences.size(); i++) {
+					Difference d = differences.get(i);
+					int y1 = a.y + left.y(d.getLeftStart());
+					int y2 = a.y + left.y(d.getLeftEnd());
+					int y3 = b.y + right.y(d.getRightStart());
+					int y4 = b.y + right.y(d.getRightEnd());
+					if (Math.min(y1, y3) > bottom) {
+						break;
+					}
+					Color color = colorFor(d);
+					Color fill = fillColorFor(d);
+					Path2D band = new Path2D.Float();
+					band.moveTo(x, y1);
+					band.curveTo(x + width / 2, y1, x + width / 2, y3, x + width, y3);
+					band.lineTo(x + width, y4);
+					band.curveTo(x + width / 2, y4, x + width / 2, y2, x, y2);
+					band.closePath();
+					g.setColor(fill);
+					g.fill(band);
+					Color selectedEdge = isDarkEditorBackground() ? color.brighter() : color.darker();
+					g.setColor(i == current ? selectedEdge : color);
+					g.setStroke(new BasicStroke(i == current ? 2 : 1));
+					g.draw(band);
+					g.drawLine(edge, y1, x, y1);
+					g.drawLine(edge, y2, x, y2);
+					g.drawLine(x + width, y3, b.x, y3);
+					g.drawLine(x + width, y4, b.x, y4);
+					paintEdges(original, a, y1, y2, g.getColor(), i == current);
+					paintEdges(revised, b, y3, y4, g.getColor(), i == current);
+				}
+			} finally {
+				original.dispose();
+				revised.dispose();
+				g.dispose();
+			}
+		}
+
+
+		// Draw on row boundaries. An empty range is a single insertion point,
+		// including at the first or last pixel of the viewport.
+		private void paintEdges(Graphics g, Rectangle view, int start, int end, Color color, boolean selected) {
+			g.setColor(color);
+			int thickness = selected ? 2 : 1;
+			if (start == end) {
+				if (start >= view.y && start <= view.y + view.height) {
+					int y = Math.min(start, view.y + view.height - thickness);
+					g.fillRect(view.x, y, view.width, thickness);
+				}
+				return;
+			}
+			g.fillRect(view.x, start, view.width, thickness);
+			g.fillRect(view.x, end - thickness, view.width, thickness);
+		}
+	}
+
+
+	// The right margin maps the entire revised document, including zero-length deletions.
+	private final class Overview extends JComponent {
+
+		Overview() {
+			setPreferredSize(new Dimension(13, 0));
+			setToolTipText("Jump to a difference");
+			addMouseListener(new MouseAdapter() {
+				@Override
+				public void mousePressed(MouseEvent e) {
+					Rectangle bounds = right.boundsIn(Overview.this);
+					int first = firstMatching(d -> marker(bounds, d).getMaxY() > e.getY());
+					int next = Math.max(first, current + 1);
+					if (next < differences.size() && marker(bounds, differences.get(next)).contains(e.getPoint())) {
+						selectDifference(next);
+					}
+					else if (first < differences.size() &&
+							marker(bounds, differences.get(first)).contains(e.getPoint())) {
+						selectDifference(first);
+					}
+				}
+			});
+		}
+
+
+		private Rectangle marker(Rectangle bounds, Difference d) {
+			double scale = bounds.height / (double)right.area.getLineCount();
+			int y = Math.min(bounds.height - 4, (int)(d.getRightStart() * scale));
+			int end = Math.max(y + 4, (int)(d.getRightEnd() * scale));
+			return new Rectangle(1, bounds.y + y, getWidth() - 2, end - y);
+		}
+
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Rectangle bounds = right.boundsIn(this);
+			Rectangle clip = g.getClipBounds();
+			int i = firstMatching(d -> marker(bounds, d).getMaxY() > clip.y);
+			while (i < differences.size()) {
+				Rectangle r = marker(bounds, differences.get(i));
+				if (r.y >= clip.getMaxY()) {
+					break;
+				}
+				// Changes starting on the same pixel overpaint each other. Only
+				// the last can be seen, but the mouse still cycles through all.
+				int next = i + 1;
+				if (next < differences.size() && marker(bounds, differences.get(next)).y == r.y) {
+					next = firstMatching(d -> marker(bounds, d).y > r.y);
+				}
+				Difference visible = differences.get(next - 1);
+				Color color = colorFor(visible);
+				int height = marker(bounds, visible).height;
+				boolean selected = current >= i && current < next;
+				g.setColor(fillColorFor(visible));
+				g.fillRect(r.x, r.y, r.width, height);
+				g.setColor(selected ? (isDarkEditorBackground() ? color.brighter() : color.darker()) : color);
+				g.drawRect(r.x, r.y, r.width - 1, height - 1);
+				i = next;
+			}
+			if (current >= 0) {
+				Rectangle r = marker(bounds, differences.get(current));
+				Color color = colorFor(differences.get(current));
+				g.setColor(isDarkEditorBackground() ? color.brighter() : color.darker());
+				g.drawRect(r.x - 1, r.y - 1, r.width + 1, r.height + 1);
+			}
+		}
+	}
+
+
+	private final class Side extends JPanel {
+
+		private final JLabel heading = new JLabel("", JLabel.CENTER);
+		private final RSyntaxTextArea area = new RSyntaxTextArea();
+		private DiffSearchBar search;
+		private final List<Object> inlineHighlights = new ArrayList<>();
+		private final RTextScrollPane scroll = new RTextScrollPane(area) {
+			@Override
+			public void doLayout() {
+				boolean wasSyncing = syncing;
+				syncing = true;
+				try {
+					super.doLayout();
+					// Face the two line-number gutters toward the divider without
+					// reversing the text direction or horizontal scrolling.
+					if (Side.this == left && getComponentOrientation().isLeftToRight()) {
+						Rectangle gutter = getRowHeader().getBounds();
+						Rectangle view = getViewport().getBounds();
+						Rectangle bar = getVerticalScrollBar().getBounds();
+						int x = gutter.x + bar.width;
+						getVerticalScrollBar().setLocation(gutter.x, bar.y);
+						getViewport().setLocation(x, view.y);
+						getRowHeader().setLocation(x + view.width, gutter.y);
+						getHorizontalScrollBar().setLocation(x, getHorizontalScrollBar().getY());
+					}
+					if (pendingStart >= 0) {
+						reveal(pendingStart, pendingEnd, pendingColumn);
+					}
+				} finally {
+					syncing = wasSyncing;
+				}
+			}
+		};
+		private List<String> lines;
+		private int pendingStart = -1;
+		private int pendingEnd;
+		private int pendingColumn;
+		private int paintedStart;
+		private int paintedEnd;
+
+
+		Side() {
+			super(new BorderLayout());
+			area.setEditable(false);
+			area.setHighlightCurrentLine(false);
+			heading.putClientProperty("html.disable", Boolean.TRUE);
+			heading.setLabelFor(area);
+			scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+			scroll.getViewport().addChangeListener(e -> {
+				updateHighlights();
+				split.repaint();
+			});
+			add(heading, BorderLayout.NORTH);
+			add(scroll);
+			DiffSearchBar.installShortcut(area, this::openSearch);
+		}
+
+
+		void refreshShortcuts() {
+			DiffKeyBinding.FIND.refresh(area, WHEN_FOCUSED);
+		}
+
+
+		private void openSearch() {
+			if (search == null) {
+				search = new DiffSearchBar(area, this::closeSearch);
+				add(search, BorderLayout.SOUTH);
+				revalidate();
+				repaint();
+			}
+			search.focusQuery();
+		}
+
+
+		private void closeSearch() {
+			area.clearMarkAllHighlights();
+			remove(search);
+			search = null;
+			revalidate();
+			repaint();
+			area.requestFocusInWindow();
+		}
+
+
+		void setContent(String text, String style, String title) {
+			String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+			lines = null;
+			if (search != null) {
+				search.clear();
+			}
+			heading.setText(title);
+			area.setSyntaxEditingStyle(style);
+			area.setText(normalized);
+			area.discardAllEdits();
+			area.setCaretPosition(0);
+			lines = normalized.isEmpty() ? List.of() : List.of(normalized.split("\n", -1));
+		}
+
+
+		// Keep just the visible rows plus a screen of slack in each direction.
+		private void updateHighlights() {
+			if (lines == null || differences.isEmpty()) {
+				return;
+			}
+			Rectangle view = scroll.getViewport().getViewRect();
+			int height = area.getLineHeight();
+			int first = Math.max(0, (view.y - area.getInsets().top) / height);
+			int rows = view.height / height + 2;
+			int last = Math.min(lines.size(), first + rows);
+			if (view.height <= 0 || (first >= paintedStart && last <= paintedEnd)) {
+				return;
+			}
+			clearHighlights();
+			paintedStart = Math.max(0, first - rows);
+			paintedEnd = Math.min(lines.size(), last + rows);
+			boolean original = this == left;
+			int index = firstMatching(d -> (original ? d.getLeftEnd() : d.getRightEnd()) > paintedStart);
+			for (; index < differences.size(); index++) {
+				Difference d = differences.get(index);
+				int start = original ? d.getLeftStart() : d.getRightStart();
+				int end = original ? d.getLeftEnd() : d.getRightEnd();
+				if (start >= paintedEnd) {
+					break;
+				}
+				if (d.getLeftStart() == d.getLeftEnd() || d.getRightStart() == d.getRightEnd()) {
+					highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
+				}
+				if (isEqualSizeReplacement(d)) {
+					int firstLine = Math.max(start, paintedStart);
+					int lastLine = Math.min(end, paintedEnd);
+					int delta = original ? d.getRightStart() - d.getLeftStart() : d.getLeftStart() - d.getRightStart();
+					for (int line = firstLine; line < lastLine; line++) {
+						int leftLine = original ? line : line + delta;
+						int rightLine = original ? line + delta : line;
+						highlightReplacement(this, leftLine, rightLine);
+					}
+				}
+			}
+		}
+
+
+		void highlight(int start, int end, Color color) {
+			try {
+				for (int i = start; i < end; i++) {
+					area.addLineHighlight(i, color);
+				}
+			} catch (BadLocationException e) {
+				throw new IllegalStateException(e);
+			}
+		}
+
+
+		void emphasize(int line, int start, int end, Color color) {
+			if (start < end) {
+				try {
+					int base = area.getLineStartOffset(line);
+					inlineHighlights.add(area.getHighlighter().addHighlight(base + start, base + end,
+						new DefaultHighlighter.DefaultHighlightPainter(color)));
+				} catch (BadLocationException e) {
+					throw new IllegalStateException(e);
+				}
+			}
+		}
+
+
+		void clearHighlights() {
+			// A viewport refresh must leave search marks and selections intact.
+			inlineHighlights.forEach(area.getHighlighter()::removeHighlight);
+			inlineHighlights.clear();
+			area.removeAllLineHighlights();
+			paintedEnd = 0;
+		}
+
+
+		void showWhitespace(boolean visible) {
+			area.setWhitespaceVisible(visible);
+			area.setEOLMarkersVisible(visible);
+		}
+
+
+		Rectangle boundsIn(JComponent target) {
+			JViewport viewport = scroll.getViewport();
+			return SwingUtilities.convertRectangle(scroll, viewport.getBounds(), target);
+		}
+
+
+		int y(int line) {
+			int top = area.getInsets().top + line * area.getLineHeight();
+			return Math.min(top, area.getHeight() - 1) - scroll.getViewport().getViewPosition().y;
+		}
+
+
+		void reveal(int start, int end, int column) {
+			JViewport viewport = scroll.getViewport();
+			int extent = viewport.getHeight();
+			if (extent <= 0) {
+				// A worker can finish before the panel has been laid out.
+				pendingStart = start;
+				pendingEnd = end;
+				pendingColumn = column;
+				return;
+			}
+			pendingStart = -1;
+			viewport.doLayout();
+			int height = area.getLineHeight();
+			int block = Math.max(1, end - start) * height;
+			int context = Math.max(0, (extent - block) / 2);
+			int top = area.getInsets().top + start * height - context;
+			scroll.getVerticalScrollBar().setValue(Math.max(0, top));
+			int horizontal = 0;
+			if (column > 0 && area.getWidth() > viewport.getWidth()) {
+				try {
+					int offset = area.getLineStartOffset(start) + column;
+					var location = area.modelToView2D(offset);
+					if (location != null && location.getX() + area.getLineHeight() >= viewport.getWidth()) {
+						horizontal = (int)location.getX() - viewport.getWidth() / 3;
+					}
+				} catch (BadLocationException e) {
+					throw new IllegalStateException(e);
+				}
+			}
+			scroll.getHorizontalScrollBar().setValue(horizontal);
+		}
+	}
+
+}

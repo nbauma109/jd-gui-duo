@@ -106,7 +106,8 @@ import static org.jd.gui.util.ImageUtil.newImageIcon;
 import static org.jd.gui.util.swing.SwingUtil.invokeLater;
 import static org.jd.gui.util.swing.SwingUtil.newAction;
 
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
+import org.jd.gui.view.component.diff.DiffIcon;
 
 import org.jd.gui.model.debug.DebugVariableNode;
 
@@ -264,13 +265,15 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             toolBar.setFloatable(false);
             toolBar.setRollover(true);
 
-            findNextButton = new IconButton(SearchUIOptions.getFindNextLabel(), newAction(newImageIcon("/org/jd/gui/images/next_nav.png"), true, findNextActionListener));
+            findNextButton = new IconButton(SearchUIOptions.getFindNextLabel(), newAction((String) null, true, findNextActionListener));
+            findNextButton.setIcon(DiffIcon.FIND_NEXT);
             SearchUIOptions.configureFindButton(findNextButton, configuration.getPreferences());
             toolBar.add(findNextButton);
 
             toolBar.add(Box.createHorizontalStrut(5));
 
-            findPreviousButton = new IconButton(SearchUIOptions.getFindPreviousLabel(), newAction(newImageIcon("/org/jd/gui/images/prev_nav.png"), true, findPreviousActionListener));
+            findPreviousButton = new IconButton(SearchUIOptions.getFindPreviousLabel(), newAction((String) null, true, findPreviousActionListener));
+            findPreviousButton.setIcon(DiffIcon.FIND_PREVIOUS);
             SearchUIOptions.configureFindButton(findPreviousButton, configuration.getPreferences());
             toolBar.add(findPreviousButton);
 
@@ -299,8 +302,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
 
             IconButton findCloseButton = new IconButton(newAction(null, null, true, e -> findPanel.setVisible(false)));
             findCloseButton.setContentAreaFilled(false);
-            findCloseButton.setIcon(newImageIcon("/org/jd/gui/images/close.gif"));
-            findCloseButton.setRolloverIcon(newImageIcon("/org/jd/gui/images/close_active.gif"));
+            findCloseButton.setIcon(DiffIcon.CLOSE);
             findPanel.add(findCloseButton);
 
             if (PlatformService.getInstance().isMac()) {

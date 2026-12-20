@@ -33,7 +33,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
 
 @SuppressWarnings("unchecked")
 public class MainTabbedPanel<T extends JComponent & UriGettable> extends TabbedPanel<T> implements UriOpenable, PageChangeListener {
