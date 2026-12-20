@@ -1,0 +1,48 @@
+name: Capture dockable panels
+on:
+  push:
+    branches: [ docs/dockable-panel-capture ]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+      - name: Configure Maven
+        run: mkdir -p "$HOME/.m2" && cp .github/maven-settings.xml "$HOME/.m2/settings.xml"
+      - name: Start desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox x11-utils
+          nohup Xvfb :99 -screen 0 1920x1080x24 -ac +extension XTEST > /tmp/xvfb.log 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          for i in $(seq 1 20); do DISPLAY=:99 xdpyinfo > /dev/null 2>&1 && break; sleep 0.5; done
+          DISPLAY=:99 nohup openbox > /tmp/openbox.log 2>&1 &
+          DISPLAY=:99 xsetroot -solid '#e3e7ec'
+          sleep 2
+      - name: Capture the real app
+        run: mvn --no-transfer-progress -B -Pgui-tests -pl app -am -Dtest=DockablePanelsScreenshotTest -Dsurefire.failIfNoSpecifiedTests=false test
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: dockable-panel-screenshots
+          path: app/target/dock-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: dock-capture-diagnostics
+          path: |
+            app/target/gui-failures/
+            app/target/surefire-reports/
+          if-no-files-found: ignore
