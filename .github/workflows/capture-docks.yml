@@ -2,6 +2,9 @@ name: Capture dockable panels
 on:
   push:
     branches: [ docs/dockable-panel-capture ]
+concurrency:
+  group: dock-screenshot-capture
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

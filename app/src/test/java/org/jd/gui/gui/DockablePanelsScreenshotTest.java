@@ -57,14 +57,14 @@ class DockablePanelsScreenshotTest extends DebugGuiTestBase {
                 window.target().setBounds(50, 90, 1140, 650);
                 debugger.target().setBounds(1200, 90, 435, 650);
             });
-            capture("floating", mainBounds().union(GuiActionRunner.execute(debugger.target()::getBounds)));
+            capture("floating", mainBounds().union(GuiActionRunner.execute(() -> { return debugger.target().getBounds(); })));
         } finally {
             GuiActionRunner.execute(() -> debugger.target().dispatchEvent(new WindowEvent(debugger.target(), WindowEvent.WINDOW_CLOSING)));
         }
     }
 
     private static Rectangle mainBounds() {
-        return GuiActionRunner.execute(window.target()::getBounds);
+        return GuiActionRunner.execute(() -> { return window.target().getBounds(); });
     }
 
     private static void capture(String name, Rectangle bounds) throws Exception {
