@@ -62,7 +62,7 @@ jobs:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
 
-      - uses: nbauma109/ci/merge@11525cd81534d264a667f2854a3395147ca1dd8a
+      - uses: nbauma109/ci/merge@fbb5952f298fe60472817cdf61ab2e361d5c458a
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
