@@ -308,22 +308,22 @@ public final class SearchUIOptions {
     }
 
     public void doClickRegex() {
-        regexButton.doClick();
+        regexButton.doClick(0);
     }
 
     public void doClickMatchCase() {
-        matchCaseButton.doClick();
+        matchCaseButton.doClick(0);
     }
 
     public void doClickWholeWord() {
-        wholeWordButton.doClick();
+        wholeWordButton.doClick(0);
     }
 
     public void doClickWrap() {
-        wrapButton.doClick();
+        wrapButton.doClick(0);
     }
 
     public void doClickMarkAll() {
-        markAllButton.doClick();
+        markAllButton.doClick(0);
     }
 }

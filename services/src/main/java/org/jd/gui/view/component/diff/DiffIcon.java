@@ -91,20 +91,17 @@ public enum DiffIcon implements Icon {
 			g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 			g.setColor(c.getForeground());
 			switch (this) {
-				case PREVIOUS:
-				case NEXT:
+				case PREVIOUS, NEXT:
 					paintArrow(g, c.isEnabled());
 					break;
-				case FIND_PREVIOUS:
-				case FIND_NEXT:
+				case FIND_PREVIOUS, FIND_NEXT:
 					if (this == FIND_NEXT) {
 						g.rotate(Math.PI, 8, 8);
 					}
 					g.drawLine(3, 10, 8, 5);
 					g.drawLine(8, 5, 13, 10);
 					break;
-				case MATCH_CASE:
-				case WHOLE_WORD:
+				case MATCH_CASE, WHOLE_WORD:
 					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
 					g.drawString(this == MATCH_CASE ? "Aa" : "ab", 1, 11);
 					if (this == WHOLE_WORD) {

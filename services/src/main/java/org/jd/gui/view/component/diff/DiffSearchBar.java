@@ -37,23 +37,26 @@ final class DiffSearchBar extends JPanel {
 
 
 	DiffSearchBar(RSyntaxTextArea area, Runnable close) {
-		super(new BorderLayout(3, 0));
+		super(new BorderLayout(0, 2));
 		this.area = area;
 		options.setWrapButtonSelected(true);
 		options.setMarkAllButtonSelected(true);
+		JPanel queryRow = new JPanel(new BorderLayout(3, 0));
 		JLabel label = new JLabel("Find");
 		label.setLabelFor(query);
-		add(label, BorderLayout.LINE_START);
-		add(query);
+		queryRow.add(label, BorderLayout.LINE_START);
+		queryRow.add(query, BorderLayout.CENTER);
+		add(queryRow, BorderLayout.NORTH);
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 1, 0));
 		actions.add(result);
 		actions.add(button(DiffIcon.FIND_PREVIOUS, "Previous match", () -> find(false)));
 		actions.add(button(DiffIcon.FIND_NEXT, "Next match", () -> find(true)));
 		options.attachTo(actions);
 		actions.add(button(DiffIcon.CLOSE, "Close search", close));
-		add(actions, BorderLayout.LINE_END);
+		add(actions, BorderLayout.SOUTH);
 
 		query.addActionListener(e -> find(true));
+		options.bindOptionKeyStrokes(query);
 		DiffKeyBinding.FIND_NEXT.bind(query, () -> find(true));
 		DiffKeyBinding.FIND_PREVIOUS.bind(query, () -> find(false));
 		DiffKeyBinding.CLOSE_SEARCH.bind(query, close);

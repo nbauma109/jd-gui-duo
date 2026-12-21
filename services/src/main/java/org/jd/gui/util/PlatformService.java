@@ -6,6 +6,8 @@
  */
 package org.jd.gui.util;
 
+import java.util.Locale;
+
 public class PlatformService {
     protected static final PlatformService PLATFORM_SERVICE = new PlatformService();
 
@@ -16,7 +18,7 @@ public class PlatformService {
     private final OS os;
 
     protected PlatformService() {
-        String osName = System.getProperty("os.name").toLowerCase();
+        String osName = System.getProperty("os.name").toLowerCase(Locale.ROOT);
 
         if (osName.contains("windows")) {
             os = OS.WINDOWS;

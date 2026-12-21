@@ -67,9 +67,11 @@ public class DiffPanel extends JPanel {
 	private final JButton next = DiffIcon.NEXT.button("Next");
 	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace", true);
 	private final JLabel status = new JLabel("Select two texts");
-	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
-	private SwingWorker<List<Difference>, Void> worker;
-	private List<Difference> differences = List.of();
+	private static final int MAX_INLINE_DIFF_CHARS = 2000;
+	private static final int MAX_INLINE_DIFF_TOKENS = 400;
+	private transient DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
+	private transient SwingWorker<List<Difference>, Void> worker;
+	private transient List<Difference> differences = List.of();
 	private int current = -1;
 	private boolean syncing;
 	private Side lastScrolled = left;
@@ -519,8 +521,16 @@ public class DiffPanel extends JPanel {
 	private void highlightReplacement(Side side, int x, int y) {
 		String a = left.lines.get(x);
 		String b = right.lines.get(y);
+		if (a.length() > MAX_INLINE_DIFF_CHARS || b.length() > MAX_INLINE_DIFF_CHARS) {
+			side.highlight(side == left ? x : y, (side == left ? x : y) + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
+			return;
+		}
 		List<int[]> spansA = tokenizeLine(a);
 		List<int[]> spansB = tokenizeLine(b);
+		if (spansA.size() > MAX_INLINE_DIFF_TOKENS || spansB.size() > MAX_INLINE_DIFF_TOKENS) {
+			side.highlight(side == left ? x : y, (side == left ? x : y) + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
+			return;
+		}
 		List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
 		if (inline.isEmpty()) {
 			return;
@@ -534,6 +544,11 @@ public class DiffPanel extends JPanel {
 				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
 			}
 		}
+	}
+
+
+	private Color fillColorFor(Color light, Color dark) {
+		return isDarkEditorBackground() ? dark : light;
 	}
 
 

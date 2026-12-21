@@ -336,8 +336,10 @@ class DiffPanelTest {
 				query.setText("a");
 				query.getActionMap().get("diffPanel.findNext").actionPerformed(new ActionEvent(query, 0, ""));
 				assertEquals("a", area.getSelectedText());
+				assertEquals(0, area.getSelectionStart());
 				query.getActionMap().get("diffPanel.findPrevious").actionPerformed(new ActionEvent(query, 0, ""));
 				assertEquals("a", area.getSelectedText());
+				assertEquals(14, area.getSelectionStart());
 				query.getActionMap().get("diffPanel.closeSearch").actionPerformed(new ActionEvent(query, 0, ""));
 				assertNull(searchBar(area));
 
@@ -399,7 +401,7 @@ class DiffPanelTest {
 
 	private static AbstractButton control(RSyntaxTextArea area, String description) {
 		JPanel bar = searchBar(area);
-		JPanel actions = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.LINE_END);
+		JPanel actions = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
 		return Arrays.stream(actions.getComponents()).filter(AbstractButton.class::isInstance)
 			.map(AbstractButton.class::cast).filter(b -> description.equals(b.getAccessibleContext().getAccessibleName()))
 			.findFirst().orElseThrow();
@@ -419,7 +421,8 @@ class DiffPanelTest {
 
 	private static JTextField findField(RSyntaxTextArea area) {
 		JPanel bar = searchBar(area);
-		return (JTextField)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+		JPanel queryRow = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+		return (JTextField)((BorderLayout)queryRow.getLayout()).getLayoutComponent(BorderLayout.CENTER);
 	}
 
 
@@ -795,14 +798,22 @@ class DiffPanelTest {
 			"<other/>", "<item>", "d", "</item>", "<item>", "c", "</item>", "</root>");
 		List<Difference> changes = XmlDiffAlignment.align(left, right, new MyersDiffAlgorithm().compare(left, right));
 		assertEquals(2, changes.size());
+		assertEquals(1, changes.get(0).getLeftStart());
+		assertEquals(1, changes.get(0).getLeftEnd());
 		assertEquals(1, changes.get(0).getRightStart());
+		assertEquals(4, changes.get(0).getRightEnd());
+		assertEquals(5, changes.get(1).getLeftStart());
+		assertEquals(5, changes.get(1).getLeftEnd());
 		assertEquals(8, changes.get(1).getRightStart());
-		List<String> restored = new ArrayList<>(right);
-		for (int i = changes.size() - 1; i >= 0; i--) {
-			Difference d = changes.get(i);
-			restored.subList(d.getRightStart(), d.getRightEnd()).clear();
+		assertEquals(11, changes.get(1).getRightEnd());
+		int lx = 0;
+		int rx = 0;
+		for (Difference d : changes) {
+			assertEquals(left.subList(lx, d.getLeftStart()), right.subList(rx, d.getRightStart()));
+			lx = d.getLeftEnd();
+			rx = d.getRightEnd();
 		}
-		assertEquals(left, restored);
+		assertEquals(left.subList(lx, left.size()), right.subList(rx, right.size()));
 	}
 
 

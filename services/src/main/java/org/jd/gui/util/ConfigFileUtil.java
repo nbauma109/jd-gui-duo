@@ -17,42 +17,48 @@ public class ConfigFileUtil {
 
     public static File getJDGUIConfigFile() {
         String configFilePath = System.getProperty(CONFIG_FILENAME);
-
-        if (configFilePath != null) {
-            File configFile = new File(configFilePath);
-            if (configFile.exists()) {
-                return configFile;
-            }
+        if (configFilePath != null && !configFilePath.isBlank()) {
+            return new File(configFilePath);
         }
 
-        if (PlatformService.getInstance().isLinux()) {
-            String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
-            if (xdgConfigHome != null) {
-                File xdgConfigHomeFile = new File(xdgConfigHome);
-                if (xdgConfigHomeFile.exists()) {
-                    return new File(xdgConfigHomeFile, CONFIG_FILENAME);
-                }
-            }
-
-            File userConfigFile = new File(System.getProperty("user.home"), ".config");
-            if (userConfigFile.exists()) {
-                return new File(userConfigFile, CONFIG_FILENAME);
-            }
-        } else if (PlatformService.getInstance().isWindows()) {
-            String roamingConfigHome = System.getenv("APPDATA");
-            if (roamingConfigHome != null) {
-                File roamingConfigHomeFile = new File(roamingConfigHome);
-                if (roamingConfigHomeFile.exists()) {
-                    return new File(roamingConfigHomeFile, CONFIG_FILENAME);
-                }
-            }
-        } else if (PlatformService.getInstance().isMac()) {
-            File preferencesDir = new File(System.getProperty("user.home"), "Library/Preferences");
-            if (preferencesDir.exists()) {
-                return new File(preferencesDir, CONFIG_FILENAME);
-            }
+        PlatformService platform = PlatformService.getInstance();
+        if (platform.isLinux()) {
+            return linuxConfigFile();
         }
+        if (platform.isWindows()) {
+            return windowsConfigFile();
+        }
+        if (platform.isMac()) {
+            return macConfigFile();
+        }
+        return new File(CONFIG_FILENAME);
+    }
 
+    private static File linuxConfigFile() {
+        String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
+        if (xdgConfigHome != null && !xdgConfigHome.isBlank()) {
+            return new File(xdgConfigHome, CONFIG_FILENAME);
+        }
+        File userConfigDir = new File(System.getProperty("user.home"), ".config");
+        if (userConfigDir.exists()) {
+            return new File(userConfigDir, CONFIG_FILENAME);
+        }
+        return new File(CONFIG_FILENAME);
+    }
+
+    private static File windowsConfigFile() {
+        String roamingConfigHome = System.getenv("APPDATA");
+        if (roamingConfigHome != null && !roamingConfigHome.isBlank()) {
+            return new File(roamingConfigHome, CONFIG_FILENAME);
+        }
+        return new File(CONFIG_FILENAME);
+    }
+
+    private static File macConfigFile() {
+        File preferencesDir = new File(System.getProperty("user.home"), "Library/Preferences");
+        if (preferencesDir.exists()) {
+            return new File(preferencesDir, CONFIG_FILENAME);
+        }
         return new File(CONFIG_FILENAME);
     }
 }

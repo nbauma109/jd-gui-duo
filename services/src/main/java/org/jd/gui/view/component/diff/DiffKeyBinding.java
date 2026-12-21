@@ -13,7 +13,7 @@ import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 
-import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rtextarea.RTextAreaBase;
 
 
 /**
@@ -56,11 +56,11 @@ enum DiffKeyBinding {
 
 	KeyStroke resolve() {
 		Object custom = UIManager.get(key);
-		if (custom instanceof KeyStroke) {
-			return (KeyStroke)custom;
+		if (custom instanceof KeyStroke keyStroke) {
+			return keyStroke;
 		}
-		if (custom instanceof String) {
-			KeyStroke parsed = KeyStroke.getKeyStroke((String)custom);
+		if (custom instanceof String string) {
+			KeyStroke parsed = KeyStroke.getKeyStroke(string);
 			if (parsed != null) {
 				return parsed;
 			}
@@ -103,7 +103,7 @@ enum DiffKeyBinding {
 
 
 	private static KeyStroke defaultFindKeyStroke() {
-		int menu = RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
+		int menu = RTextAreaBase.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
 		return KeyStroke.getKeyStroke(KeyEvent.VK_F, menu);
 	}
 }
