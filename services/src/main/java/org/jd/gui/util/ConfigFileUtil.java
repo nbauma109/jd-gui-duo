@@ -39,17 +39,12 @@ public class ConfigFileUtil {
         if (xdgConfigHome != null && !xdgConfigHome.isBlank()) {
             File dir = new File(xdgConfigHome);
             ensureDirectory(dir);
-            return new File(dir, CONFIG_FILENAME);
-        }
-        File userConfigDir = new File(System.getProperty("user.home"), ".config");
-        if (!userConfigDir.exists() && new File(CONFIG_FILENAME).isFile()) {
+            if (dir.isDirectory()) {
+                return new File(dir, CONFIG_FILENAME);
+            }
             return new File(CONFIG_FILENAME);
         }
-        ensureDirectory(userConfigDir);
-        if (userConfigDir.isDirectory()) {
-            return new File(userConfigDir, CONFIG_FILENAME);
-        }
-        return new File(CONFIG_FILENAME);
+        return platformDirOrLegacy(new File(System.getProperty("user.home"), ".config"));
     }
 
     private static File windowsConfigFile() {
@@ -57,21 +52,28 @@ public class ConfigFileUtil {
         if (roamingConfigHome != null && !roamingConfigHome.isBlank()) {
             File dir = new File(roamingConfigHome);
             ensureDirectory(dir);
-            return new File(dir, CONFIG_FILENAME);
+            if (dir.isDirectory()) {
+                return new File(dir, CONFIG_FILENAME);
+            }
         }
         return new File(CONFIG_FILENAME);
     }
 
     private static File macConfigFile() {
-        File preferencesDir = new File(System.getProperty("user.home"), "Library/Preferences");
-        if (!preferencesDir.exists() && new File(CONFIG_FILENAME).isFile()) {
-            return new File(CONFIG_FILENAME);
+        return platformDirOrLegacy(new File(System.getProperty("user.home"), "Library/Preferences"));
+    }
+
+    private static File platformDirOrLegacy(File platformDir) {
+        File platformConfig = new File(platformDir, CONFIG_FILENAME);
+        File legacyConfig = new File(CONFIG_FILENAME);
+        if (!platformConfig.exists() && legacyConfig.isFile()) {
+            return legacyConfig;
         }
-        ensureDirectory(preferencesDir);
-        if (preferencesDir.isDirectory()) {
-            return new File(preferencesDir, CONFIG_FILENAME);
+        ensureDirectory(platformDir);
+        if (platformDir.isDirectory()) {
+            return platformConfig;
         }
-        return new File(CONFIG_FILENAME);
+        return legacyConfig;
     }
 
     private static void ensureDirectory(File dir) {

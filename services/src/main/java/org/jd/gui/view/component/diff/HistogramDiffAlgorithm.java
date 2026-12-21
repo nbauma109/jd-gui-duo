@@ -39,6 +39,8 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
             List<String> right, int startR, int endR, List<Difference> changes) {
         Deque<Region> stack = new ArrayDeque<>();
         stack.push(new Region(startL, endL, startR, endR));
+        long maxWork = 4L * ((long) (endL - startL) + (endR - startR)) + 64L;
+        long work = 0;
         while (!stack.isEmpty()) {
             checkCancelled();
             Region range = stack.pop();
@@ -54,6 +56,11 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
             }
             if (lStart == lEnd || rStart == rEnd) {
                 changes.add(new Difference(lStart, lEnd, rStart, rEnd));
+                continue;
+            }
+            work += (long) (lEnd - lStart) + (rEnd - rStart);
+            if (work > maxWork) {
+                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
                 continue;
             }
             Region best = findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
