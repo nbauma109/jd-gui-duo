@@ -476,78 +476,12 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	// Tokenize a line into words, whitespace runs (when not ignored), and single
-	// punctuation chars so Myers diff can align shared tokens inside modified lines.
-	private List<int[]> tokenizeLine(String line) {
-		boolean skipWhitespace = ignoreWhitespace.isSelected();
-		List<int[]> spans = new ArrayList<>();
-		int i = 0;
-		while (i < line.length()) {
-			int cp = line.codePointAt(i);
-			int len = Character.charCount(cp);
-			if (isWordChar(cp)) {
-				int end = consumeWordEnd(line, i + len);
-				spans.add(new int[] {i, end});
-				i = end;
-			}
-			else if (Character.isWhitespace(cp)) {
-				int end = consumeWhitespaceEnd(line, i + len);
-				if (!skipWhitespace) {
-					spans.add(new int[] {i, end});
-				}
-				i = end;
-			}
-			else {
-				spans.add(new int[] {i, i + len});
-				i += len;
-			}
-		}
-		return spans;
-	}
-
-
-	private static boolean isWordChar(int cp) {
-		return Character.isLetterOrDigit(cp) || cp == '_';
-	}
-
-
-	private static int consumeWordEnd(String line, int start) {
-		int i = start;
-		while (i < line.length()) {
-			int cp = line.codePointAt(i);
-			if (!isWordChar(cp)) {
-				break;
-			}
-			i += Character.charCount(cp);
-		}
-		return i;
-	}
-
-
-	private static int consumeWhitespaceEnd(String line, int start) {
-		int i = start;
-		while (i < line.length()) {
-			int cp = line.codePointAt(i);
-			if (!Character.isWhitespace(cp)) {
-				break;
-			}
-			i += Character.charCount(cp);
-		}
-		return i;
-	}
-
-
 	private static List<String> sliceTokens(String line, List<int[]> spans) {
 		List<String> tokens = new ArrayList<>(spans.size());
 		for (int[] span : spans) {
 			tokens.add(line.substring(span[0], span[1]));
 		}
 		return tokens;
-	}
-
-
-	private Color fillColorFor(Color light, Color dark) {
-		return isDarkEditorBackground() ? dark : light;
 	}
 
 
@@ -676,19 +610,20 @@ public class DiffPanel extends JPanel {
 						break;
 					}
 					Color color = colorFor(d);
-					Color fill = fillColorFor(d);
+					Color fill = DiffPanel.this.fillColorFor(d);
 					Path2D band = new Path2D.Double();
 					double midX = x + width / 2.0;
+					double rightX = (double) x + width;
 					band.moveTo(x, y1);
-					band.curveTo(midX, y1, midX, y3, x + width, y3);
-					band.lineTo(x + width, y4);
+					band.curveTo(midX, y1, midX, y3, rightX, y3);
+					band.lineTo(rightX, y4);
 					band.curveTo(midX, y4, midX, y2, x, y2);
 					band.closePath();
 					g.setColor(fill);
 					g.fill(band);
 					Color selectedEdge = isDarkEditorBackground() ? color.brighter() : color.darker();
 					g.setColor(i == current ? selectedEdge : color);
-					g.setStroke(new BasicStroke(i == current ? 2 : 1));
+					g.setStroke(new BasicStroke(i == current ? 2.0f : 1.0f));
 					g.draw(band);
 					g.drawLine(edge, y1, x, y1);
 					g.drawLine(edge, y2, x, y2);
@@ -924,7 +859,7 @@ public class DiffPanel extends JPanel {
 			int start = original ? d.getLeftStart() : d.getRightStart();
 			int end = original ? d.getLeftEnd() : d.getRightEnd();
 			if (!isEqualSizeReplacement(d)) {
-				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
+				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), DiffPanel.this.fillColorFor(d));
 				return;
 			}
 			int firstLine = Math.max(start, paintedStart);
@@ -956,7 +891,7 @@ public class DiffPanel extends JPanel {
 			}
 			List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
 			for (Difference d : inline) {
-				Color fill = fillColorFor(d);
+				Color fill = DiffPanel.this.fillColorFor(d);
 				if (this == left && d.getLeftStart() < d.getLeftEnd()) {
 					left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], fill);
 				}
@@ -964,6 +899,72 @@ public class DiffPanel extends JPanel {
 					right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
 				}
 			}
+		}
+
+
+		private Color fillColorFor(Color light, Color dark) {
+			return isDarkEditorBackground() ? dark : light;
+		}
+
+
+		// Tokenize a line into words, whitespace runs (when not ignored), and single
+		// punctuation chars so Myers diff can align shared tokens inside modified lines.
+		private List<int[]> tokenizeLine(String line) {
+			boolean skipWhitespace = ignoreWhitespace.isSelected();
+			List<int[]> spans = new ArrayList<>();
+			int i = 0;
+			while (i < line.length()) {
+				int cp = line.codePointAt(i);
+				int len = Character.charCount(cp);
+				if (isWordChar(cp)) {
+					int end = consumeWordEnd(line, i + len);
+					spans.add(new int[] {i, end});
+					i = end;
+				}
+				else if (Character.isWhitespace(cp)) {
+					int end = consumeWhitespaceEnd(line, i + len);
+					if (!skipWhitespace) {
+						spans.add(new int[] {i, end});
+					}
+					i = end;
+				}
+				else {
+					spans.add(new int[] {i, i + len});
+					i += len;
+				}
+			}
+			return spans;
+		}
+
+
+		private static boolean isWordChar(int cp) {
+			return Character.isLetterOrDigit(cp) || cp == '_';
+		}
+
+
+		private static int consumeWordEnd(String line, int start) {
+			int i = start;
+			while (i < line.length()) {
+				int cp = line.codePointAt(i);
+				if (!isWordChar(cp)) {
+					break;
+				}
+				i += Character.charCount(cp);
+			}
+			return i;
+		}
+
+
+		private static int consumeWhitespaceEnd(String line, int start) {
+			int i = start;
+			while (i < line.length()) {
+				int cp = line.codePointAt(i);
+				if (!Character.isWhitespace(cp)) {
+					break;
+				}
+				i += Character.charCount(cp);
+			}
+			return i;
 		}
 
 

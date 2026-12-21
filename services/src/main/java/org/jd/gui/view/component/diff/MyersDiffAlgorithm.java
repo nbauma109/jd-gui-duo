@@ -115,6 +115,9 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 		}
 
 
+		private record Span(int x, int endX, int y, int endY, int width, int height, int offset) {}
+
+
 		// Search from both corners. Each frontier stores the furthest x
 		// distance reached along diagonal k = x - y from its own corner.
 		private int[] bisect(int x, int endX, int y, int endY) {
@@ -122,18 +125,19 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 			int height = endY - y;
 			int limit = (width + height + 1) / 2;
 			int offset = limit + 1;
+			Span span = new Span(x, endX, y, endY, width, height, offset);
 			Arrays.fill(forward, 0, 2 * offset + 1, -1);
 			Arrays.fill(backward, 0, 2 * offset + 1, -1);
 			forward[offset + 1] = 0;
 			backward[offset + 1] = 0;
 			for (int d = 0; d <= limit; d++) {
 				checkCancelled();
-				int[] meeting = bisectPass(x, endX, y, endY, width, height, offset, d, false);
-				if (meeting != null) {
+				int[] meeting = bisectPass(span, d, false);
+				if (meeting.length > 0) {
 					return meeting;
 				}
-				meeting = bisectPass(x, endX, y, endY, width, height, offset, d, true);
-				if (meeting != null) {
+				meeting = bisectPass(span, d, true);
+				if (meeting.length > 0) {
 					return meeting;
 				}
 			}
@@ -141,30 +145,29 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 		}
 
 
-		private int[] bisectPass(int x, int endX, int y, int endY, int width, int height,
-				int offset, int d, boolean reverse) {
+		private int[] bisectPass(Span span, int d, boolean reverse) {
 			int[] current = reverse ? backward : forward;
 			int[] other = reverse ? forward : backward;
 			// At most width deletions and height insertions are possible.
-			int first = Math.max(-d, d - 2 * height);
-			int last = Math.min(d, 2 * width - d);
+			int first = Math.max(-d, d - 2 * span.height());
+			int last = Math.min(d, 2 * span.width() - d);
 			int expectedParity = reverse ? 0 : 1;
 			int depth = reverse ? d : d - 1;
 			for (int k = first; k <= last; k += 2) {
-				int i = offset + k;
+				int i = span.offset() + k;
 				int u = pickStart(current, i, k, d);
 				int v = u - k;
-				while (u < width && v < height && matchesDirection(x, endX, y, endY, u, v, reverse)) {
+				while (u < span.width() && v < span.height() && matchesDirection(span, u, v, reverse)) {
 					u++;
 					v++;
 				}
 				current[i] = u;
 				// Odd length scripts meet on the forward pass, even on the return.
-				if (frontiersMeet(width, height, k, u, other, offset, expectedParity, depth)) {
-					return reverse ? new int[] {endX - u, endY - v} : new int[] {x + u, y + v};
+				if (frontiersMeet(span, k, u, other, expectedParity, depth)) {
+					return reverse ? new int[] {span.endX() - u, span.endY() - v} : new int[] {span.x() + u, span.y() + v};
 				}
 			}
-			return null;
+			return new int[0];
 		}
 
 
@@ -176,19 +179,19 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 		}
 
 
-		private boolean matchesDirection(int x, int endX, int y, int endY, int u, int v, boolean reverse) {
-			return reverse ? matches(endX - u - 1, endY - v - 1) : matches(x + u, y + v);
+		private boolean matchesDirection(Span span, int u, int v, boolean reverse) {
+			return reverse ? matches(span.endX() - u - 1, span.endY() - v - 1) : matches(span.x() + u, span.y() + v);
 		}
 
 
-		private static boolean frontiersMeet(int width, int height, int k, int u,
-				int[] other, int offset, int expectedParity, int depth) {
-			int opposite = width - height - k;
-			return (width + height) % 2 == expectedParity
+		private static boolean frontiersMeet(Span span, int k, int u,
+				int[] other, int expectedParity, int depth) {
+			int opposite = span.width() - span.height() - k;
+			return (span.width() + span.height()) % 2 == expectedParity
 					&& Math.abs(opposite) <= depth
-					&& depth + opposite <= 2 * width
-					&& depth - opposite <= 2 * height
-					&& u + other[offset + opposite] >= width;
+					&& depth + opposite <= 2 * span.width()
+					&& depth - opposite <= 2 * span.height()
+					&& u + other[span.offset() + opposite] >= span.width();
 		}
 	}
 
