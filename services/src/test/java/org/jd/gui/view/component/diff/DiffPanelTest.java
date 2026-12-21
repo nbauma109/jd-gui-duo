@@ -584,14 +584,12 @@ class DiffPanelTest {
 			assertEquals(2, areas.size());
 			for (RSyntaxTextArea area : areas) {
 				JViewport viewport = (JViewport)area.getParent();
-				try {
+				assertDoesNotThrow(() -> {
 					double start = area.modelToView2D(prefix.length()).getX();
 					double end = area.modelToView2D(prefix.length() + 1).getX();
 					assertTrue(start >= viewport.getViewRect().getMinX());
 					assertTrue(end <= viewport.getViewRect().getMaxX());
-				} catch (BadLocationException e) {
-					fail(e);
-				}
+				});
 			}
 		});
 	}
@@ -651,7 +649,7 @@ class DiffPanelTest {
 			assertTrue(panel.getDifferences().isEmpty());
 		});
 		compare(() -> panel.setRight("ab\n", JAVA, "Revised"));
-		SwingUtilities.invokeAndWait(() -> assertInsertionAtEnd());
+		SwingUtilities.invokeAndWait(this::assertInsertionAtEnd);
 	}
 
 

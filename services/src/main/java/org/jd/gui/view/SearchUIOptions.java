@@ -164,10 +164,12 @@ public final class SearchUIOptions {
         });
     }
 
+    @SuppressWarnings("java:S3400")
     public static String getFindNextLabel() {
         return "Next";
     }
 
+    @SuppressWarnings("java:S3400")
     public static String getFindPreviousLabel() {
         return "Previous";
     }

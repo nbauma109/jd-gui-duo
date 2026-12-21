@@ -30,6 +30,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JViewport;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.text.BadLocationException;
@@ -120,6 +121,7 @@ public class DiffPanel extends JPanel {
 
 
 	@Override
+	@SuppressWarnings("java:S2589") // JPanel super() calls updateUI() before field initializers run
 	public void updateUI() {
 		super.updateUI();
 		if (left != null) {
@@ -338,7 +340,15 @@ public class DiffPanel extends JPanel {
 			SyntaxConstants.SYNTAX_STYLE_XML.equals(left.area.getSyntaxEditingStyle()) &&
 			SyntaxConstants.SYNTAX_STYLE_XML.equals(right.area.getSyntaxEditingStyle());
 		status.setText("Comparing…");
-		worker = new SwingWorker<>() {
+		worker = createWorker(a, b, ignore, strategy, alignXml);
+		worker.execute();
+		firePropertyChange("comparing", pending, true);
+	}
+
+
+	private SwingWorker<List<Difference>, Void> createWorker(List<String> a, List<String> b,
+			boolean ignore, DiffAlgorithm strategy, boolean alignXml) {
+		return new SwingWorker<>() {
 			@Override
 			protected List<Difference> doInBackground() {
 				List<String> original = ignore ? withoutWhitespace(a) : a;
@@ -353,29 +363,32 @@ public class DiffPanel extends JPanel {
 
 			@Override
 			protected void done() {
-				if (worker != this) {
-					return;
-				}
-				try {
-					display(get());
-				} catch (ExecutionException e) {
-					failure = e.getCause();
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					failure = e;
-				}
-				if (failure != null) {
-					status.setText("Comparison failed");
-				}
-				worker = null;
-				if (differences.isEmpty()) {
-					sync(lastScrolled, lastScrolled == left ? right : left);
-				}
-				DiffPanel.this.firePropertyChange("comparing", true, false);
+				finishComparison(this);
 			}
 		};
-		worker.execute();
-		firePropertyChange("comparing", pending, true);
+	}
+
+
+	private void finishComparison(SwingWorker<List<Difference>, Void> source) {
+		if (worker != source) {
+			return;
+		}
+		try {
+			display(source.get());
+		} catch (ExecutionException e) {
+			failure = e.getCause();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			failure = e;
+		}
+		if (failure != null) {
+			status.setText("Comparison failed");
+		}
+		worker = null;
+		if (differences.isEmpty()) {
+			sync(lastScrolled, lastScrolled == left ? right : left);
+		}
+		firePropertyChange("comparing", true, false);
 	}
 
 
@@ -472,31 +485,17 @@ public class DiffPanel extends JPanel {
 		while (i < line.length()) {
 			int cp = line.codePointAt(i);
 			int len = Character.charCount(cp);
-			if (Character.isLetterOrDigit(cp) || cp == '_') {
-				int start = i;
-				i += len;
-				while (i < line.length()) {
-					int next = line.codePointAt(i);
-					if (!Character.isLetterOrDigit(next) && next != '_') {
-						break;
-					}
-					i += Character.charCount(next);
-				}
-				spans.add(new int[] {start, i});
+			if (isWordChar(cp)) {
+				int end = consumeWordEnd(line, i + len);
+				spans.add(new int[] {i, end});
+				i = end;
 			}
 			else if (Character.isWhitespace(cp)) {
-				int start = i;
-				i += len;
-				while (i < line.length()) {
-					int next = line.codePointAt(i);
-					if (!Character.isWhitespace(next)) {
-						break;
-					}
-					i += Character.charCount(next);
-				}
+				int end = consumeWhitespaceEnd(line, i + len);
 				if (!skipWhitespace) {
-					spans.add(new int[] {start, i});
+					spans.add(new int[] {i, end});
 				}
+				i = end;
 			}
 			else {
 				spans.add(new int[] {i, i + len});
@@ -507,43 +506,43 @@ public class DiffPanel extends JPanel {
 	}
 
 
+	private static boolean isWordChar(int cp) {
+		return Character.isLetterOrDigit(cp) || cp == '_';
+	}
+
+
+	private static int consumeWordEnd(String line, int start) {
+		int i = start;
+		while (i < line.length()) {
+			int cp = line.codePointAt(i);
+			if (!isWordChar(cp)) {
+				break;
+			}
+			i += Character.charCount(cp);
+		}
+		return i;
+	}
+
+
+	private static int consumeWhitespaceEnd(String line, int start) {
+		int i = start;
+		while (i < line.length()) {
+			int cp = line.codePointAt(i);
+			if (!Character.isWhitespace(cp)) {
+				break;
+			}
+			i += Character.charCount(cp);
+		}
+		return i;
+	}
+
+
 	private static List<String> sliceTokens(String line, List<int[]> spans) {
 		List<String> tokens = new ArrayList<>(spans.size());
 		for (int[] span : spans) {
 			tokens.add(line.substring(span[0], span[1]));
 		}
 		return tokens;
-	}
-
-
-	// Emphasize differing tokens inside a paired replacement line using the
-	// same Myers diff algorithm, matching insertion/deletion/update colors.
-	private void highlightReplacement(Side side, int x, int y) {
-		String a = left.lines.get(x);
-		String b = right.lines.get(y);
-		if (a.length() > MAX_INLINE_DIFF_CHARS || b.length() > MAX_INLINE_DIFF_CHARS) {
-			side.highlight(side == left ? x : y, (side == left ? x : y) + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
-			return;
-		}
-		List<int[]> spansA = tokenizeLine(a);
-		List<int[]> spansB = tokenizeLine(b);
-		if (spansA.size() > MAX_INLINE_DIFF_TOKENS || spansB.size() > MAX_INLINE_DIFF_TOKENS) {
-			side.highlight(side == left ? x : y, (side == left ? x : y) + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
-			return;
-		}
-		List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
-		if (inline.isEmpty()) {
-			return;
-		}
-		for (Difference d : inline) {
-			Color fill = fillColorFor(d);
-			if (side == left && d.getLeftStart() < d.getLeftEnd()) {
-				left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], fill);
-			}
-			else if (side == right && d.getRightStart() < d.getRightEnd()) {
-				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
-			}
-		}
 	}
 
 
@@ -678,11 +677,12 @@ public class DiffPanel extends JPanel {
 					}
 					Color color = colorFor(d);
 					Color fill = fillColorFor(d);
-					Path2D band = new Path2D.Float();
+					Path2D band = new Path2D.Double();
+					double midX = x + width / 2.0;
 					band.moveTo(x, y1);
-					band.curveTo(x + width / 2, y1, x + width / 2, y3, x + width, y3);
+					band.curveTo(midX, y1, midX, y3, x + width, y3);
 					band.lineTo(x + width, y4);
-					band.curveTo(x + width / 2, y4, x + width / 2, y2, x, y2);
+					band.curveTo(midX, y4, midX, y2, x, y2);
 					band.closePath();
 					g.setColor(fill);
 					g.fill(band);
@@ -734,9 +734,9 @@ public class DiffPanel extends JPanel {
 				public void mousePressed(MouseEvent e) {
 					Rectangle bounds = right.boundsIn(Overview.this);
 					int first = firstMatching(d -> marker(bounds, d).getMaxY() > e.getY());
-					int next = Math.max(first, current + 1);
-					if (next < differences.size() && marker(bounds, differences.get(next)).contains(e.getPoint())) {
-						selectDifference(next);
+					int nextIndex = Math.max(first, current + 1);
+					if (nextIndex < differences.size() && marker(bounds, differences.get(nextIndex)).contains(e.getPoint())) {
+						selectDifference(nextIndex);
 					}
 					else if (first < differences.size() &&
 							marker(bounds, differences.get(first)).contains(e.getPoint())) {
@@ -767,19 +767,20 @@ public class DiffPanel extends JPanel {
 				}
 				// Changes starting on the same pixel overpaint each other. Only
 				// the last can be seen, but the mouse still cycles through all.
-				int next = i + 1;
-				if (next < differences.size() && marker(bounds, differences.get(next)).y == r.y) {
-					next = firstMatching(d -> marker(bounds, d).y > r.y);
+				int nextIndex = i + 1;
+				if (nextIndex < differences.size() && marker(bounds, differences.get(nextIndex)).y == r.y) {
+					nextIndex = firstMatching(d -> marker(bounds, d).y > r.y);
 				}
-				Difference visible = differences.get(next - 1);
+				Difference visible = differences.get(nextIndex - 1);
 				Color color = colorFor(visible);
 				int height = marker(bounds, visible).height;
-				boolean selected = current >= i && current < next;
+				boolean selected = current >= i && current < nextIndex;
 				g.setColor(fillColorFor(visible));
 				g.fillRect(r.x, r.y, r.width, height);
-				g.setColor(selected ? (isDarkEditorBackground() ? color.brighter() : color.darker()) : color);
+				Color edgeColor = isDarkEditorBackground() ? color.brighter() : color.darker();
+				g.setColor(selected ? edgeColor : color);
 				g.drawRect(r.x, r.y, r.width - 1, height - 1);
-				i = next;
+				i = nextIndex;
 			}
 			if (current >= 0) {
 				Rectangle r = marker(bounds, differences.get(current));
@@ -793,7 +794,7 @@ public class DiffPanel extends JPanel {
 
 	private final class Side extends JPanel {
 
-		private final JLabel heading = new JLabel("", JLabel.CENTER);
+		private final JLabel heading = new JLabel("", SwingConstants.CENTER);
 		private final RSyntaxTextArea area = new RSyntaxTextArea();
 		private DiffSearchBar search;
 		private final List<Object> inlineHighlights = new ArrayList<>();
@@ -911,22 +912,56 @@ public class DiffPanel extends JPanel {
 			for (; index < differences.size(); index++) {
 				Difference d = differences.get(index);
 				int start = original ? d.getLeftStart() : d.getRightStart();
-				int end = original ? d.getLeftEnd() : d.getRightEnd();
 				if (start >= paintedEnd) {
 					break;
 				}
-				if (isEqualSizeReplacement(d)) {
-					int firstLine = Math.max(start, paintedStart);
-					int lastLine = Math.min(end, paintedEnd);
-					int delta = original ? d.getRightStart() - d.getLeftStart() : d.getLeftStart() - d.getRightStart();
-					for (int line = firstLine; line < lastLine; line++) {
-						int leftLine = original ? line : line + delta;
-						int rightLine = original ? line + delta : line;
-						highlightReplacement(this, leftLine, rightLine);
-					}
+				highlightDifference(d, original);
+			}
+		}
+
+
+		private void highlightDifference(Difference d, boolean original) {
+			int start = original ? d.getLeftStart() : d.getRightStart();
+			int end = original ? d.getLeftEnd() : d.getRightEnd();
+			if (!isEqualSizeReplacement(d)) {
+				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
+				return;
+			}
+			int firstLine = Math.max(start, paintedStart);
+			int lastLine = Math.min(end, paintedEnd);
+			int delta = original ? d.getRightStart() - d.getLeftStart() : d.getLeftStart() - d.getRightStart();
+			for (int line = firstLine; line < lastLine; line++) {
+				int leftLine = original ? line : line + delta;
+				int rightLine = original ? line + delta : line;
+				highlightReplacement(leftLine, rightLine);
+			}
+		}
+
+
+		// Emphasize differing tokens inside a paired replacement line using the
+		// same Myers diff algorithm, matching insertion/deletion/update colors.
+		private void highlightReplacement(int x, int y) {
+			String a = left.lines.get(x);
+			String b = right.lines.get(y);
+			int lineIndex = this == left ? x : y;
+			if (a.length() > MAX_INLINE_DIFF_CHARS || b.length() > MAX_INLINE_DIFF_CHARS) {
+				highlight(lineIndex, lineIndex + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
+				return;
+			}
+			List<int[]> spansA = tokenizeLine(a);
+			List<int[]> spansB = tokenizeLine(b);
+			if (spansA.size() > MAX_INLINE_DIFF_TOKENS || spansB.size() > MAX_INLINE_DIFF_TOKENS) {
+				highlight(lineIndex, lineIndex + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
+				return;
+			}
+			List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
+			for (Difference d : inline) {
+				Color fill = fillColorFor(d);
+				if (this == left && d.getLeftStart() < d.getLeftEnd()) {
+					left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], fill);
 				}
-				else {
-					highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
+				else if (this == right && d.getRightStart() < d.getRightEnd()) {
+					right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
 				}
 			}
 		}

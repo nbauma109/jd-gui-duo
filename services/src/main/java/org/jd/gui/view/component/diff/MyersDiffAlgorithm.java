@@ -26,20 +26,6 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 	}
 
 
-	// Omit lines that cannot match anywhere, especially for unrelated files.
-	private static int[] candidates(List<String> lines, List<String> other) {
-		Set<String> possible = new HashSet<>();
-		for (String line : other) {
-			checkCancelled();
-			possible.add(line);
-		}
-		return IntStream.range(0, lines.size()).filter(i -> {
-			checkCancelled();
-			return possible.contains(lines.get(i));
-		}).toArray();
-	}
-
-
 	private static void checkCancelled() {
 		if (Thread.currentThread().isInterrupted()) {
 			throw new CancellationException();
@@ -87,18 +73,32 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 		}
 
 
-		private boolean equal(int x, int y) {
+		// Omit lines that cannot match anywhere, especially for unrelated files.
+		private static int[] candidates(List<String> lines, List<String> other) {
+			Set<String> possible = new HashSet<>();
+			for (String line : other) {
+				checkCancelled();
+				possible.add(line);
+			}
+			return IntStream.range(0, lines.size()).filter(i -> {
+				checkCancelled();
+				return possible.contains(lines.get(i));
+			}).toArray();
+		}
+
+
+		private boolean matches(int x, int y) {
 			checkCancelled();
 			return left.get(a[x]).equals(right.get(b[y]));
 		}
 
 
 		private void match(int x, int endX, int y, int endY) {
-			while (x < endX && y < endY && equal(x, y)) {
+			while (x < endX && y < endY && matches(x, y)) {
 				accept(a[x++], b[y++]);
 			}
 			int suffix = 0;
-			while (x < endX && y < endY && equal(endX - 1, endY - 1)) {
+			while (x < endX && y < endY && matches(endX - 1, endY - 1)) {
 				endX--;
 				endY--;
 				suffix++;
@@ -128,36 +128,67 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 			backward[offset + 1] = 0;
 			for (int d = 0; d <= limit; d++) {
 				checkCancelled();
-				for (int pass = 0; pass < 2; pass++) {
-					boolean reverse = pass == 1;
-					int[] current = reverse ? backward : forward;
-					int[] other = reverse ? forward : backward;
-					// At most width deletions and height insertions are possible.
-					int first = Math.max(-d, d - 2 * height);
-					int last = Math.min(d, 2 * width - d);
-					for (int k = first; k <= last; k += 2) {
-						int i = offset + k;
-						int u = k == -d || (k != d && current[i - 1] < current[i + 1]) ?
-							current[i + 1] : current[i - 1] + 1;
-						int v = u - k;
-						while (u < width && v < height && (reverse ?
-								equal(endX - u - 1, endY - v - 1) : equal(x + u, y + v))) {
-							u++;
-							v++;
-						}
-						current[i] = u;
-						// Odd length scripts meet on the forward pass, even on the return.
-						int opposite = width - height - k;
-						int depth = reverse ? d : d - 1;
-						if ((width + height) % 2 == 1 - pass && Math.abs(opposite) <= depth &&
-								depth + opposite <= 2 * width && depth - opposite <= 2 * height &&
-								u + other[offset + opposite] >= width) {
-							return reverse ? new int[] {endX - u, endY - v} : new int[] {x + u, y + v};
-						}
-					}
+				int[] meeting = bisectPass(x, endX, y, endY, width, height, offset, d, false);
+				if (meeting != null) {
+					return meeting;
+				}
+				meeting = bisectPass(x, endX, y, endY, width, height, offset, d, true);
+				if (meeting != null) {
+					return meeting;
 				}
 			}
 			throw new AssertionError("Search frontiers failed to meet");
+		}
+
+
+		private int[] bisectPass(int x, int endX, int y, int endY, int width, int height,
+				int offset, int d, boolean reverse) {
+			int[] current = reverse ? backward : forward;
+			int[] other = reverse ? forward : backward;
+			// At most width deletions and height insertions are possible.
+			int first = Math.max(-d, d - 2 * height);
+			int last = Math.min(d, 2 * width - d);
+			int expectedParity = reverse ? 0 : 1;
+			int depth = reverse ? d : d - 1;
+			for (int k = first; k <= last; k += 2) {
+				int i = offset + k;
+				int u = pickStart(current, i, k, d);
+				int v = u - k;
+				while (u < width && v < height && matchesDirection(x, endX, y, endY, u, v, reverse)) {
+					u++;
+					v++;
+				}
+				current[i] = u;
+				// Odd length scripts meet on the forward pass, even on the return.
+				if (frontiersMeet(width, height, k, u, other, offset, expectedParity, depth)) {
+					return reverse ? new int[] {endX - u, endY - v} : new int[] {x + u, y + v};
+				}
+			}
+			return null;
+		}
+
+
+		private static int pickStart(int[] current, int i, int k, int d) {
+			if (k == -d || (k != d && current[i - 1] < current[i + 1])) {
+				return current[i + 1];
+			}
+			return current[i - 1] + 1;
+		}
+
+
+		private boolean matchesDirection(int x, int endX, int y, int endY, int u, int v, boolean reverse) {
+			return reverse ? matches(endX - u - 1, endY - v - 1) : matches(x + u, y + v);
+		}
+
+
+		private static boolean frontiersMeet(int width, int height, int k, int u,
+				int[] other, int offset, int expectedParity, int depth) {
+			int opposite = width - height - k;
+			return (width + height) % 2 == expectedParity
+					&& Math.abs(opposite) <= depth
+					&& depth + opposite <= 2 * width
+					&& depth - opposite <= 2 * height
+					&& u + other[offset + opposite] >= width;
 		}
 	}
 

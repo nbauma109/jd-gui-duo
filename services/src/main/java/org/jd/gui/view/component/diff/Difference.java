@@ -8,6 +8,7 @@ package org.jd.gui.view.component.diff;
  * One contiguous edit in zero-based, half-open line coordinates.
  * An empty left range denotes insertion, an empty right range deletion.
  */
+@SuppressWarnings("java:S6206") // Preserve JavaBean getter API
 public final class Difference {
 
 	private final int leftStart;

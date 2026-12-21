@@ -104,9 +104,10 @@ class MyersDiffAlgorithmTest {
 
 	@Test
 	void respectsCancellationOnMatchingInputs() {
+		List<String> single = List.of("a");
 		Thread.currentThread().interrupt();
 		try {
-			assertThrows(CancellationException.class, () -> algorithm.compare(List.of("a"), List.of("a")));
+			assertThrows(CancellationException.class, () -> algorithm.compare(single, single));
 		} finally {
 			Thread.interrupted();
 		}

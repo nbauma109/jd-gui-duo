@@ -33,7 +33,7 @@ final class DiffSearchBar extends JPanel {
 	private final RSyntaxTextArea area;
 	private final JTextField query = new JTextField(12);
 	private final JLabel result = new JLabel();
-	private final SearchUIOptions options = new SearchUIOptions(e -> onOptionChanged());
+	private final transient SearchUIOptions options = new SearchUIOptions(e -> onOptionChanged());
 
 
 	DiffSearchBar(RSyntaxTextArea area, Runnable close) {
@@ -86,6 +86,7 @@ final class DiffSearchBar extends JPanel {
 
 
 	@Override
+	@SuppressWarnings("java:S2589") // JPanel super() calls updateUI() before field initializers run
 	public void updateUI() {
 		super.updateUI();
 		if (query != null) {
@@ -160,7 +161,7 @@ final class DiffSearchBar extends JPanel {
 		if (options.isRegexButtonSelected()) {
 			try {
 				Pattern.compile(text);
-			} catch (PatternSyntaxException e) {
+			} catch (PatternSyntaxException _) {
 				result.setText("Invalid regex");
 				return null;
 			}
