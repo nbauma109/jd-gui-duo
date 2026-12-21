@@ -5,12 +5,9 @@
 package org.jd.gui.view.component.diff;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.Insets;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
-import javax.swing.AbstractButton;
-import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -21,39 +18,33 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
 import org.fife.ui.rtextarea.SearchResult;
+import org.jd.gui.view.SearchBar;
 import org.jd.gui.view.SearchUIOptions;
 
 
 /**
  * Find controls for one read-only diff pane. Searches the unmodified source
- * and reuses {@link SearchUIOptions} with the single-editor search bar.
+ * and reuses the shared single-row {@link SearchBar} component.
  */
 final class DiffSearchBar extends JPanel {
 
 	private final RSyntaxTextArea area;
-	private final JTextField query = new JTextField(12);
-	private final JLabel result = new JLabel();
-	private final transient SearchUIOptions options = new SearchUIOptions(e -> onOptionChanged());
+	private final transient SearchBar bar;
+	private final JTextField query;
+	private final JLabel result;
+	private final transient SearchUIOptions options;
 
 
 	DiffSearchBar(RSyntaxTextArea area, Runnable close) {
-		super(new BorderLayout(0, 2));
+		super(new BorderLayout());
 		this.area = area;
+		bar = new SearchBar(Map.of(), () -> find(true), () -> find(false), this::onOptionChanged, close);
+		query = bar.getEditor();
+		result = bar.getResultLabel();
+		options = bar.getOptions();
 		options.setWrapButtonSelected(true);
 		options.setMarkAllButtonSelected(true);
-		JPanel queryRow = new JPanel(new BorderLayout(3, 0));
-		JLabel label = new JLabel("Find");
-		label.setLabelFor(query);
-		queryRow.add(label, BorderLayout.LINE_START);
-		queryRow.add(query, BorderLayout.CENTER);
-		add(queryRow, BorderLayout.NORTH);
-		JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 1, 0));
-		actions.add(result);
-		actions.add(button(DiffIcon.FIND_PREVIOUS, "Previous match", () -> find(false)));
-		actions.add(button(DiffIcon.FIND_NEXT, "Next match", () -> find(true)));
-		options.attachTo(actions);
-		actions.add(button(DiffIcon.CLOSE, "Close search", close));
-		add(actions, BorderLayout.SOUTH);
+		add(bar, BorderLayout.CENTER);
 
 		query.addActionListener(e -> find(true));
 		options.bindOptionKeyStrokes(query);
@@ -66,6 +57,7 @@ final class DiffSearchBar extends JPanel {
 		DiffKeyBinding.WHOLE_WORD.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickWholeWord);
 		DiffKeyBinding.WRAP.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickWrap);
 		DiffKeyBinding.HIGHLIGHT_ALL.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickMarkAll);
+		refreshTooltips();
 		query.getDocument().addDocumentListener(new DocumentListener() {
 			@Override
 			public void insertUpdate(DocumentEvent e) {
@@ -99,7 +91,17 @@ final class DiffSearchBar extends JPanel {
 			DiffKeyBinding.WHOLE_WORD.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 			DiffKeyBinding.WRAP.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 			DiffKeyBinding.HIGHLIGHT_ALL.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			refreshTooltips();
 		}
+	}
+
+
+	private void refreshTooltips() {
+		bar.refreshTooltips(
+			DiffKeyBinding.FIND_NEXT.resolve(),
+			DiffKeyBinding.FIND_PREVIOUS.resolve(),
+			DiffKeyBinding.CLOSE_SEARCH.resolve()
+		);
 	}
 
 
@@ -115,21 +117,6 @@ final class DiffSearchBar extends JPanel {
 		}
 		query.requestFocusInWindow();
 		query.selectAll();
-	}
-
-
-	private static void configure(AbstractButton button, String description) {
-		button.setMargin(new Insets(2, 2, 2, 2));
-		button.setToolTipText(description);
-		button.getAccessibleContext().setAccessibleName(description);
-	}
-
-
-	private static JButton button(DiffIcon icon, String description, Runnable action) {
-		JButton button = icon.button(null);
-		configure(button, description);
-		button.addActionListener(e -> action.run());
-		return button;
 	}
 
 
@@ -180,6 +167,7 @@ final class DiffSearchBar extends JPanel {
 		if (context == null) {
 			return;
 		}
+		bar.addHistoryItem(context.getSearchFor());
 		context.setSearchForward(forward);
 		SearchResult match = SearchEngine.find(area, context);
 		if (!match.wasFound()) {

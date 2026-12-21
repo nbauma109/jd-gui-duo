@@ -1,0 +1,160 @@
+/*
+ * © 2026 Nicolas Baumann (@nbauma109)
+ * This project is distributed under the GPLv3 license.
+ * This is a Copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+package org.jd.gui.view.component.diff;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
+
+
+/**
+ * Clean-room implementation of the Histogram diff algorithm (used by
+ * {@code git diff --histogram}). Anchors on the longest matching region
+ * containing a lowest-occurrence line from the left range, then recurses on
+ * both sides and falls back to {@link MyersDiffAlgorithm} when all common lines
+ * exceed the occurrence cap.
+ */
+public final class HistogramDiffAlgorithm implements DiffAlgorithm {
+
+    private static final int MAX_CHAIN_LENGTH = 64;
+    private static final MyersDiffAlgorithm FALLBACK = new MyersDiffAlgorithm();
+
+    @Override
+    public List<Difference> compare(List<String> left, List<String> right) {
+        checkCancelled();
+        List<Difference> changes = new ArrayList<>();
+        diffRange(left, 0, left.size(), right, 0, right.size(), changes);
+        return List.copyOf(changes);
+    }
+
+    private static void diffRange(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd, List<Difference> changes) {
+        checkCancelled();
+        int prefix = commonPrefix(left, lStart, lEnd, right, rStart, rEnd);
+        lStart += prefix;
+        rStart += prefix;
+        int suffix = commonSuffix(left, lStart, lEnd, right, rStart, rEnd);
+        lEnd -= suffix;
+        rEnd -= suffix;
+
+        if (lStart == lEnd && rStart == rEnd) {
+            return;
+        }
+        if (lStart == lEnd || rStart == rEnd) {
+            changes.add(new Difference(lStart, lEnd, rStart, rEnd));
+            return;
+        }
+        Region best = findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
+        if (best == null) {
+            appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
+            return;
+        }
+        diffRange(left, lStart, best.lStart, right, rStart, best.rStart, changes);
+        diffRange(left, best.lEnd, lEnd, right, best.rEnd, rEnd, changes);
+    }
+
+    private static Region findBestRegion(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd) {
+        Map<String, List<Integer>> index = buildIndex(right, rStart, rEnd);
+        Region best = null;
+        int bestOccurrence = MAX_CHAIN_LENGTH + 1;
+
+        for (int i = lStart; i < lEnd; i++) {
+            checkCancelled();
+            List<Integer> occurrences = index.get(left.get(i));
+            if (occurrences == null || occurrences.size() > MAX_CHAIN_LENGTH) {
+                continue;
+            }
+            for (int rPos : occurrences) {
+                Region candidate = expandRegion(left, lStart, lEnd, right, rStart, rEnd, i, rPos);
+                if (isBetter(candidate, occurrences.size(), best, bestOccurrence)) {
+                    best = candidate;
+                    bestOccurrence = occurrences.size();
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isBetter(Region candidate, int occ, Region best, int bestOcc) {
+        if (best == null) {
+            return true;
+        }
+        int candLen = candidate.lEnd - candidate.lStart;
+        int bestLen = best.lEnd - best.lStart;
+        return candLen > bestLen || (candLen == bestLen && occ < bestOcc);
+    }
+
+    private static Region expandRegion(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd, int lIdx, int rIdx) {
+        int a = lIdx;
+        int b = rIdx;
+        while (a > lStart && b > rStart && left.get(a - 1).equals(right.get(b - 1))) {
+            a--;
+            b--;
+        }
+        int c = lIdx + 1;
+        int d = rIdx + 1;
+        while (c < lEnd && d < rEnd && left.get(c).equals(right.get(d))) {
+            c++;
+            d++;
+        }
+        return new Region(a, c, b, d);
+    }
+
+    private static Map<String, List<Integer>> buildIndex(List<String> lines, int start, int end) {
+        Map<String, List<Integer>> map = new HashMap<>();
+        for (int i = start; i < end; i++) {
+            checkCancelled();
+            List<Integer> list = map.computeIfAbsent(lines.get(i), _ -> new ArrayList<>());
+            if (list.size() <= MAX_CHAIN_LENGTH) {
+                list.add(i);
+            }
+        }
+        return map;
+    }
+
+    private static void appendFallback(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd, List<Difference> changes) {
+        List<Difference> inner = FALLBACK.compare(left.subList(lStart, lEnd), right.subList(rStart, rEnd));
+        for (Difference d : inner) {
+            changes.add(new Difference(
+                d.getLeftStart() + lStart, d.getLeftEnd() + lStart,
+                d.getRightStart() + rStart, d.getRightEnd() + rStart));
+        }
+    }
+
+    private static int commonPrefix(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd) {
+        int limit = Math.min(lEnd - lStart, rEnd - rStart);
+        int i = 0;
+        while (i < limit && left.get(lStart + i).equals(right.get(rStart + i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static int commonSuffix(List<String> left, int lStart, int lEnd,
+            List<String> right, int rStart, int rEnd) {
+        int limit = Math.min(lEnd - lStart, rEnd - rStart);
+        int i = 0;
+        while (i < limit && left.get(lEnd - 1 - i).equals(right.get(rEnd - 1 - i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException();
+        }
+    }
+
+    private record Region(int lStart, int lEnd, int rStart, int rEnd) {}
+}

@@ -7,6 +7,7 @@ package org.jd.gui.view.component.diff;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -77,6 +78,9 @@ public class DiffPanel extends JPanel {
 	private boolean syncing;
 	private Side lastScrolled = left;
 	private Throwable failure;
+	private Color addedFill;
+	private Color removedFill;
+	private Color changedFill;
 
 
 	/**
@@ -160,6 +164,39 @@ public class DiffPanel extends JPanel {
 		Objects.requireNonNull(font);
 		applyEditorFont(left, font);
 		applyEditorFont(right, font);
+		refreshAppearance();
+	}
+
+
+	/**
+	 * Applies editor highlight colors (selected word, search mark-all, and
+	 * text selection) to both diff panes.
+	 */
+	public void setHighlightColors(boolean markOccurrences, Color markOccurrencesColor,
+			Color searchHighlightColor, Color selectionColor) {
+		for (Side side : List.of(left, right)) {
+			side.area.setMarkOccurrences(markOccurrences);
+			if (markOccurrencesColor != null) {
+				side.area.setMarkOccurrencesColor(markOccurrencesColor);
+			}
+			if (searchHighlightColor != null) {
+				side.area.setMarkAllHighlightColor(searchHighlightColor);
+			}
+			if (selectionColor != null) {
+				side.area.setSelectionColor(selectionColor);
+			}
+		}
+	}
+
+
+	/**
+	 * Sets custom background fill colors for added, removed, and changed diff
+	 * sections. Passing {@code null} restores the theme-aware defaults.
+	 */
+	public void setDiffColors(Color added, Color removed, Color changed) {
+		this.addedFill = added;
+		this.removedFill = removed;
+		this.changedFill = changed;
 		refreshAppearance();
 	}
 
@@ -357,6 +394,9 @@ public class DiffPanel extends JPanel {
 				if (alignXml) {
 					result = XmlDiffAlignment.align(a, b, result);
 				}
+				else if (strategy == DEFAULT_ALGORITHM) {
+					result = coalesceBracePlacement(a, b, result);
+				}
 				validateRanges(result, a.size(), b.size());
 				return result;
 			}
@@ -409,6 +449,72 @@ public class DiffPanel extends JPanel {
 			keys.add(key.length() == line.length() ? line : key.toString());
 		}
 		return List.copyOf(keys);
+	}
+
+
+	// Merge a pure deletion and pure insertion separated by a small unchanged gap
+	// when the edit involves braces, avoiding split delete/insert hunks on brace
+	// placement differences (e.g. JD-Core V0 vs V1).
+	private static List<Difference> coalesceBracePlacement(List<String> left, List<String> right,
+			List<Difference> changes) {
+		if (changes.size() < 2) {
+			return changes;
+		}
+		List<Difference> result = new ArrayList<>(changes.size());
+		int i = 0;
+		while (i < changes.size()) {
+			Difference curr = changes.get(i);
+			if (i + 1 < changes.size() && shouldCoalesceBraceEdit(left, right, curr, changes.get(i + 1))) {
+				Difference following = changes.get(i + 1);
+				result.add(new Difference(curr.getLeftStart(), following.getLeftEnd(),
+					curr.getRightStart(), following.getRightEnd()));
+				i += 2;
+			}
+			else {
+				result.add(curr);
+				i++;
+			}
+		}
+		return result.size() == changes.size() ? changes : List.copyOf(result);
+	}
+
+
+	private static boolean shouldCoalesceBraceEdit(List<String> left, List<String> right,
+			Difference first, Difference second) {
+		boolean opposite = (isPureDelete(first) && isPureInsert(second))
+			|| (isPureInsert(first) && isPureDelete(second));
+		if (!opposite) {
+			return false;
+		}
+		int gap = second.getLeftStart() - first.getLeftEnd();
+		if (gap <= 0 || gap > 2) {
+			return false;
+		}
+		return containsBrace(left, right, first) || containsBrace(left, right, second);
+	}
+
+
+	private static boolean isPureDelete(Difference d) {
+		return d.getRightStart() == d.getRightEnd();
+	}
+
+
+	private static boolean isPureInsert(Difference d) {
+		return d.getLeftStart() == d.getLeftEnd();
+	}
+
+
+	private static boolean containsBrace(List<String> left, List<String> right, Difference d) {
+		List<String> lines = isPureDelete(d) ? left : right;
+		int start = isPureDelete(d) ? d.getLeftStart() : d.getRightStart();
+		int end = isPureDelete(d) ? d.getLeftEnd() : d.getRightEnd();
+		for (int i = start; i < end; i++) {
+			String line = lines.get(i);
+			if (line.indexOf('{') >= 0 || line.indexOf('}') >= 0) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 
@@ -553,12 +659,12 @@ public class DiffPanel extends JPanel {
 	private Color fillColorFor(Difference d) {
 		boolean dark = isDarkEditorBackground();
 		if (d.getLeftStart() == d.getLeftEnd()) {
-			return dark ? INSERTED_DARK : INSERTED_LIGHT;
+			return addedFill != null ? addedFill : (dark ? INSERTED_DARK : INSERTED_LIGHT);
 		}
 		if (d.getRightStart() == d.getRightEnd()) {
-			return dark ? DELETED_DARK : DELETED_LIGHT;
+			return removedFill != null ? removedFill : (dark ? DELETED_DARK : DELETED_LIGHT);
 		}
-		return dark ? CHANGED_DARK : CHANGED_LIGHT;
+		return changedFill != null ? changedFill : (dark ? CHANGED_DARK : CHANGED_LIGHT);
 	}
 
 
@@ -677,6 +783,16 @@ public class DiffPanel extends JPanel {
 							marker(bounds, differences.get(first)).contains(e.getPoint())) {
 						selectDifference(first);
 					}
+				}
+			});
+			addMouseMotionListener(new MouseAdapter() {
+				@Override
+				public void mouseMoved(MouseEvent e) {
+					Rectangle bounds = right.boundsIn(Overview.this);
+					int first = firstMatching(d -> marker(bounds, d).getMaxY() > e.getY());
+					boolean hit = first < differences.size()
+						&& marker(bounds, differences.get(first)).contains(e.getPoint());
+					setCursor(hit ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
 				}
 			});
 		}
@@ -903,7 +1019,7 @@ public class DiffPanel extends JPanel {
 
 
 		private Color fillColorFor(Color light, Color dark) {
-			return isDarkEditorBackground() ? dark : light;
+			return changedFill != null ? changedFill : (isDarkEditorBackground() ? dark : light);
 		}
 
 

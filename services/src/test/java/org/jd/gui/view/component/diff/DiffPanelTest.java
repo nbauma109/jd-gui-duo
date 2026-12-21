@@ -399,11 +399,24 @@ class DiffPanelTest {
 
 
 	private static AbstractButton control(RSyntaxTextArea area, String description) {
-		JPanel bar = searchBar(area);
-		JPanel actions = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-		return Arrays.stream(actions.getComponents()).filter(AbstractButton.class::isInstance)
-			.map(AbstractButton.class::cast).filter(b -> description.equals(b.getAccessibleContext().getAccessibleName()))
-			.findFirst().orElseThrow();
+		return findButton(searchBar(area), description);
+	}
+
+
+	private static AbstractButton findButton(java.awt.Container container, String description) {
+		for (var component : container.getComponents()) {
+			if (component instanceof AbstractButton button &&
+					description.equals(button.getAccessibleContext().getAccessibleName())) {
+				return button;
+			}
+			if (component instanceof java.awt.Container child) {
+				AbstractButton found = findButton(child, description);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
 	}
 
 
@@ -420,8 +433,8 @@ class DiffPanelTest {
 
 	private static JTextField findField(RSyntaxTextArea area) {
 		JPanel bar = searchBar(area);
-		JPanel queryRow = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.NORTH);
-		return (JTextField)((BorderLayout)queryRow.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+		org.jd.gui.view.SearchBar shared = (org.jd.gui.view.SearchBar)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+		return shared.getEditor();
 	}
 
 
@@ -606,6 +619,23 @@ class DiffPanelTest {
 			assertTrue(top <= area.getInsets().top + start * area.getLineHeight(), "Start above viewport");
 			assertTrue(bottom >= area.getInsets().top + end * area.getLineHeight(), "End below viewport");
 		}
+	}
+
+
+	@Test
+	void coalescesBracePlacementDeleteAndInsertIntoSingleUpdate() throws Exception {
+		String left = "{\n    int a = 1;\n    int b = 2;\n}";
+		String right = "    int a = 1;\n{\n    int b = 2;\n}";
+		compare(() -> panel.setLeftAndRight(left, JAVA, "Original", right, JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertEquals(1, panel.getDifferences().size());
+			Difference d = panel.getDifferences().get(0);
+			assertEquals(0, d.getLeftStart());
+			assertEquals(2, d.getLeftEnd());
+			assertEquals(0, d.getRightStart());
+			assertEquals(2, d.getRightEnd());
+		});
 	}
 
 

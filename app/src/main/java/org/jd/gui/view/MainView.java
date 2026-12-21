@@ -136,14 +136,13 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private Action toggleHighlightAction;
     @SuppressWarnings("all")
     private MainTabbedPanel mainTabbedPanel;
+    private SearchBar searchBar;
     private Box findPanel;
     private JComboBox<String> findComboBox;
     private SearchUIOptions searchUIOptions;
     private Color findBackgroundColor;
     private Color findErrorBackgroundColor;
     private JTextField findEditor;
-    private AbstractButton findNextButton;
-    private AbstractButton findPreviousButton;
     private JPanel debugVariablesPanel;
     private JTabbedPane debugTabbedPane;
     private DefaultTreeModel debugVariablesTreeModel;
@@ -237,12 +236,27 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
 
             // Find panel //
             Action findNextAction = newAction(SearchUIOptions.getFindNextLabel(), newImageIcon("/org/jd/gui/images/next_nav.png"), true, findNextActionListener);
+            findNextShortcutAction = () -> {
+                String str = getFindText();
+                if (str.length() > 1) {
+                    searchBar.addHistoryItem(str);
+                    findNextAction.actionPerformed(null);
+                }
+            };
+            findPreviousShortcutAction = () -> findPreviousActionListener.actionPerformed(null);
+
             findPanel = Box.createHorizontalBox();
             findPanel.setVisible(false);
-            findPanel.add(new JLabel("Find: "));
-            findComboBox = new JComboBox<>();
-            findComboBox.setEditable(true);
-            findEditor = getFindEditor();
+            searchBar = new SearchBar(
+                configuration.getPreferences(),
+                () -> findNextActionListener.actionPerformed(null),
+                () -> findPreviousActionListener.actionPerformed(null),
+                () -> findWithOptionsActionListener.actionPerformed(null),
+                () -> findPanel.setVisible(false)
+            );
+            findComboBox = searchBar.getComboBox();
+            findEditor = searchBar.getEditor();
+            searchUIOptions = searchBar.getOptions();
             findEditor.addKeyListener(new KeyAdapter() {
                 @Override
                 public void keyPressed(KeyEvent e) {
@@ -251,68 +265,13 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                     }
                 }
             });
-            SearchUIOptions.configureIncrementalSearchField(findEditor, configuration.getPreferences());
             SearchUIOptions.installCriteriaListener(findEditor, findCriteriaChangedCallback);
-            findEditor.setOpaque(true);
             this.findBackgroundColor = findEditor.getBackground();
             findComboBox.setBackground(this.findBackgroundColor);
             this.findErrorBackgroundColor = Color.decode(configuration.getPreferences().get(GuiPreferences.ERROR_BACKGROUND_COLOR));
-
-            findPanel.add(findComboBox);
-            findPanel.add(Box.createHorizontalStrut(5));
-            JToolBar toolBar = new JToolBar();
-            toolBar.setFloatable(false);
-            toolBar.setRollover(true);
-
-            findNextButton = new IconButton(SearchUIOptions.getFindNextLabel(), newAction((String) null, true, findNextActionListener));
-            findNextButton.setIcon(DiffIcon.FIND_NEXT);
-            SearchUIOptions.configureFindButton(findNextButton, configuration.getPreferences());
-            toolBar.add(findNextButton);
-
-            toolBar.add(Box.createHorizontalStrut(5));
-
-            findPreviousButton = new IconButton(SearchUIOptions.getFindPreviousLabel(), newAction((String) null, true, findPreviousActionListener));
-            findPreviousButton.setIcon(DiffIcon.FIND_PREVIOUS);
-            SearchUIOptions.configureFindButton(findPreviousButton, configuration.getPreferences());
-            toolBar.add(findPreviousButton);
-
-            findPanel.add(toolBar);
-
-            searchUIOptions = new SearchUIOptions(configuration.getPreferences(), findWithOptionsActionListener);
-            searchUIOptions.attachTo(toolBar);
             searchUIOptions.bindOptionKeyStrokes(findEditor, configuration.getPreferences());
-
-            findNextShortcutAction = () -> {
-                String str = getFindText();
-                if (str.length() > 1) {
-                    int index = ((DefaultComboBoxModel<String>) findComboBox.getModel()).getIndexOf(str);
-                    if (index != -1) {
-                        findComboBox.removeItemAt(index);
-                    }
-                    findComboBox.insertItemAt(str, 0);
-                    findComboBox.setSelectedIndex(0);
-                    findNextAction.actionPerformed(null);
-                }
-            };
-            findPreviousShortcutAction = () -> findPreviousActionListener.actionPerformed(null);
             SearchUIOptions.bindSearchNavigationKeyStrokes(findEditor, configuration.getPreferences(), findNextShortcutAction, findPreviousShortcutAction);
-
-            findPanel.add(Box.createHorizontalGlue());
-
-            IconButton findCloseButton = new IconButton(newAction(null, null, true, e -> findPanel.setVisible(false)));
-            findCloseButton.setContentAreaFilled(false);
-            findCloseButton.setIcon(DiffIcon.CLOSE);
-            findPanel.add(findCloseButton);
-
-            if (PlatformService.getInstance().isMac()) {
-                findPanel.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
-                Border border = BorderFactory.createEmptyBorder();
-                findNextButton.setBorder(border);
-                findPreviousButton.setBorder(border);
-                findCloseButton.setBorder(border);
-            } else {
-                findPanel.setBorder(BorderFactory.createEmptyBorder(2, 10, 2, 2));
-            }
+            findPanel.add(searchBar);
 
             // Actions //
             boolean browser = Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE);
@@ -499,7 +458,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             // Icon bar //
             JPanel panel = new JPanel();
             panel.setLayout(new BorderLayout());
-            toolBar = new JToolBar();
+            JToolBar toolBar = new JToolBar();
             toolBar.setFloatable(false);
             toolBar.setRollover(true);
             toolBar.add(new IconButton(openAction));
@@ -1370,14 +1329,11 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     }
 
     private void updateFindBindings(Map<String, String> preferences) {
-        if (findEditor == null) {
+        if (searchBar == null) {
             return;
         }
 
-        SearchUIOptions.configureIncrementalSearchField(findEditor, preferences);
-        SearchUIOptions.configureFindButton(findNextButton, preferences);
-        SearchUIOptions.configureFindButton(findPreviousButton, preferences);
-        searchUIOptions.refreshTooltips(preferences);
+        searchBar.refreshBindings(preferences);
         searchUIOptions.bindOptionKeyStrokes(findEditor, preferences);
         SearchUIOptions.bindSearchNavigationKeyStrokes(findEditor, preferences, findNextShortcutAction, findPreviousShortcutAction);
     }

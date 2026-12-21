@@ -15,6 +15,7 @@ import static org.jd.gui.util.KeyBindings.Binding.FIND_REGEX;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_WHOLE_WORD;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_WRAP_AROUND;
 
+import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -23,6 +24,7 @@ import java.util.Map;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.ActionMap;
+import javax.swing.Box;
 import javax.swing.InputMap;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
@@ -68,16 +70,23 @@ public final class SearchUIOptions {
         JToggleButton button = icon.toggle();
         button.setFocusPainted(false);
         button.setMargin(new Insets(2, 2, 2, 2));
+        button.setAlignmentY(Component.CENTER_ALIGNMENT);
+        button.putClientProperty("FlatLaf.style", "focusWidth: 0");
         button.setToolTipText(tooltip);
         button.getAccessibleContext().setAccessibleName(tooltip);
         return button;
     }
 
     public void attachTo(Container container) {
+        container.add(Box.createHorizontalStrut(2));
         container.add(matchCaseButton);
+        container.add(Box.createHorizontalStrut(2));
         container.add(wholeWordButton);
+        container.add(Box.createHorizontalStrut(2));
         container.add(regexButton);
+        container.add(Box.createHorizontalStrut(2));
         container.add(markAllButton);
+        container.add(Box.createHorizontalStrut(2));
         container.add(wrapButton);
     }
 

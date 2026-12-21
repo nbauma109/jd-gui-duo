@@ -12,8 +12,10 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil
 import org.jd.gui.api.API;
 import org.jd.gui.util.KeyBindings.Binding;
 import org.jd.gui.util.decompiler.GuiPreferences;
+import org.jd.gui.view.component.diff.DiffAlgorithmType;
 import org.jd.gui.view.component.diff.DiffPanel;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import javax.swing.Icon;
+import javax.swing.ImageIcon;
 import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
@@ -61,6 +64,18 @@ public class ThemeUtil {
         return rSyntaxTextArea;
     }
 
+    public static void registerDiffIcons() {
+        registerDiffIcon("DiffPanel.previousIcon", "/org/jd/gui/images/prev_nav.png");
+        registerDiffIcon("DiffPanel.nextIcon", "/org/jd/gui/images/next_nav.png");
+    }
+
+    private static void registerDiffIcon(String uiKey, String resourcePath) {
+        var url = ThemeUtil.class.getResource(resourcePath);
+        if (url != null) {
+            UIManager.put(uiKey, new ImageIcon(url));
+        }
+    }
+
     public static DiffPanel applyTheme(Map<String, String> preferences, DiffPanel diffPanel) {
         String themeResource = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"))
             ? "rsyntaxtextarea/themes/dark.xml"
@@ -84,7 +99,41 @@ public class ThemeUtil {
             }
         }
         diffPanel.setEditorFont(new Font(family == null || family.isBlank() ? Font.MONOSPACED : family, Font.PLAIN, size));
+        applyHighlightColors(preferences, diffPanel);
+        applyDiffColors(preferences, diffPanel);
+        diffPanel.setDiffAlgorithm(DiffAlgorithmType.fromPreference(preferences.get(GuiPreferences.DIFF_ALGORITHM_KEY)).create());
         return diffPanel;
+    }
+
+    private static void applyHighlightColors(Map<String, String> preferences, DiffPanel diffPanel) {
+        boolean markOccurrences = Boolean.parseBoolean(preferences.getOrDefault(
+            GuiPreferences.SELECTED_WORD_HIGHLIGHT_ENABLED,
+            GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_ENABLED));
+        Color markColor = decodeColor(preferences.get(GuiPreferences.SELECTED_WORD_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_COLOR));
+        Color searchColor = decodeColor(preferences.get(GuiPreferences.SEARCH_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SEARCH_HIGHLIGHT_COLOR));
+        Color selectionColor = decodeColor(preferences.get(GuiPreferences.SELECTION_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SELECTION_HIGHLIGHT_COLOR));
+        diffPanel.setHighlightColors(markOccurrences, markColor, searchColor, selectionColor);
+    }
+
+    private static void applyDiffColors(Map<String, String> preferences, DiffPanel diffPanel) {
+        Color added = decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_COLOR), null);
+        Color removed = decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_COLOR), null);
+        Color changed = decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_COLOR), null);
+        diffPanel.setDiffColors(added, removed, changed);
+    }
+
+    private static Color decodeColor(String value, Color fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Color.decode(value);
+        } catch (NumberFormatException _) {
+            return fallback;
+        }
     }
 
     public static void applyFontPreferences(Map<String, String> preferences, RSyntaxTextArea rSyntaxTextArea) {
