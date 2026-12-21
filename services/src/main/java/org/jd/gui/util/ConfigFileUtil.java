@@ -42,6 +42,9 @@ public class ConfigFileUtil {
             return new File(dir, CONFIG_FILENAME);
         }
         File userConfigDir = new File(System.getProperty("user.home"), ".config");
+        if (!userConfigDir.exists() && new File(CONFIG_FILENAME).isFile()) {
+            return new File(CONFIG_FILENAME);
+        }
         ensureDirectory(userConfigDir);
         if (userConfigDir.isDirectory()) {
             return new File(userConfigDir, CONFIG_FILENAME);
@@ -61,6 +64,9 @@ public class ConfigFileUtil {
 
     private static File macConfigFile() {
         File preferencesDir = new File(System.getProperty("user.home"), "Library/Preferences");
+        if (!preferencesDir.exists() && new File(CONFIG_FILENAME).isFile()) {
+            return new File(CONFIG_FILENAME);
+        }
         ensureDirectory(preferencesDir);
         if (preferencesDir.isDirectory()) {
             return new File(preferencesDir, CONFIG_FILENAME);

@@ -73,19 +73,26 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         Region best = null;
         int bestOccurrence = MAX_CHAIN_LENGTH + 1;
 
-        for (int i = lStart; i < lEnd; i++) {
+        int i = lStart;
+        while (i < lEnd) {
             checkCancelled();
             List<Integer> occurrences = index.get(left.get(i));
             if (occurrences == null || occurrences.size() > MAX_CHAIN_LENGTH) {
+                i++;
                 continue;
             }
+            int nextI = i + 1;
             for (int rPos : occurrences) {
                 Region candidate = expandRegion(left, right, bounds, i, rPos);
                 if (isBetter(candidate, occurrences.size(), best, bestOccurrence)) {
                     best = candidate;
                     bestOccurrence = occurrences.size();
                 }
+                if (candidate.lEnd > nextI) {
+                    nextI = candidate.lEnd;
+                }
             }
+            i = nextI;
         }
         return best;
     }

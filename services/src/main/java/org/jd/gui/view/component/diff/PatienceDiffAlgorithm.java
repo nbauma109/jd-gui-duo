@@ -83,6 +83,7 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
         Map<String, Integer> rightUnique = uniquePositions(right, rStart, rEnd);
         List<int[]> pairs = new ArrayList<>();
         for (int i = lStart; i < lEnd; i++) {
+            checkCancelled();
             String line = left.get(i);
             Integer lPos = leftUnique.get(line);
             Integer rPos = rightUnique.get(line);
@@ -119,6 +120,7 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
         int size = 0;
 
         for (int i = 0; i < n; i++) {
+            checkCancelled();
             int val = pairs.get(i)[1];
             int pos = lowerBound(tails, size, val);
             tails[pos] = val;

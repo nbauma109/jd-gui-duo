@@ -47,11 +47,15 @@ final class DiffSearchBar extends JPanel {
 		add(bar, BorderLayout.CENTER);
 
 		query.addActionListener(e -> find(true));
-		options.bindOptionKeyStrokes(query);
 		DiffKeyBinding.FIND_NEXT.bind(query, () -> find(true));
 		DiffKeyBinding.FIND_PREVIOUS.bind(query, () -> find(false));
 		DiffKeyBinding.CLOSE_SEARCH.bind(query, close);
 		DiffKeyBinding.CLOSE_SEARCH.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, close);
+		DiffKeyBinding.REGEX.bind(query, options::doClickRegex);
+		DiffKeyBinding.MATCH_CASE.bind(query, options::doClickMatchCase);
+		DiffKeyBinding.WHOLE_WORD.bind(query, options::doClickWholeWord);
+		DiffKeyBinding.WRAP.bind(query, options::doClickWrap);
+		DiffKeyBinding.HIGHLIGHT_ALL.bind(query, options::doClickMarkAll);
 		DiffKeyBinding.REGEX.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickRegex);
 		DiffKeyBinding.MATCH_CASE.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickMatchCase);
 		DiffKeyBinding.WHOLE_WORD.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickWholeWord);
@@ -86,6 +90,11 @@ final class DiffSearchBar extends JPanel {
 			DiffKeyBinding.FIND_PREVIOUS.refresh(query, WHEN_FOCUSED);
 			DiffKeyBinding.CLOSE_SEARCH.refresh(query, WHEN_FOCUSED);
 			DiffKeyBinding.CLOSE_SEARCH.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			DiffKeyBinding.REGEX.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.MATCH_CASE.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.WHOLE_WORD.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.WRAP.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.HIGHLIGHT_ALL.refresh(query, WHEN_FOCUSED);
 			DiffKeyBinding.REGEX.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 			DiffKeyBinding.MATCH_CASE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 			DiffKeyBinding.WHOLE_WORD.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
