@@ -86,7 +86,7 @@ public final class SearchBar extends JPanel {
                 onOptionChanged.run();
             }
         });
-        options.attachTo(buttons);
+        options.attachTo(buttons, 2);
         add(buttons);
 
         add(Box.createHorizontalGlue());

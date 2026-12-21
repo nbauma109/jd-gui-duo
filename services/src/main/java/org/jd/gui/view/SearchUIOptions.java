@@ -78,16 +78,19 @@ public final class SearchUIOptions {
     }
 
     public void attachTo(Container container) {
-        container.add(Box.createHorizontalStrut(2));
-        container.add(matchCaseButton);
-        container.add(Box.createHorizontalStrut(2));
-        container.add(wholeWordButton);
-        container.add(Box.createHorizontalStrut(2));
-        container.add(regexButton);
-        container.add(Box.createHorizontalStrut(2));
-        container.add(markAllButton);
-        container.add(Box.createHorizontalStrut(2));
-        container.add(wrapButton);
+        attachTo(container, 0);
+    }
+
+    public void attachTo(Container container, int gap) {
+        JToggleButton[] buttons = {
+            matchCaseButton, wholeWordButton, regexButton, markAllButton, wrapButton
+        };
+        for (JToggleButton button : buttons) {
+            if (gap > 0) {
+                container.add(Box.createHorizontalStrut(gap));
+            }
+            container.add(button);
+        }
     }
 
     public void addOptionsChangeListener(ActionListener listener) {
