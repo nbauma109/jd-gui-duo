@@ -10,7 +10,6 @@ package org.jd.gui.service.preferencespanel;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
 import java.util.HashMap;

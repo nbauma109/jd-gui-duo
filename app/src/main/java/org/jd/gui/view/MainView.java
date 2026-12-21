@@ -68,7 +68,6 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
-import javax.swing.DefaultComboBoxModel;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComboBox;
@@ -89,7 +88,6 @@ import javax.swing.InputMap;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
-import javax.swing.border.Border;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.MenuEvent;
@@ -107,7 +105,6 @@ import static org.jd.gui.util.swing.SwingUtil.invokeLater;
 import static org.jd.gui.util.swing.SwingUtil.newAction;
 
 import org.jd.gui.util.PlatformService;
-import org.jd.gui.view.component.diff.DiffIcon;
 
 import org.jd.gui.model.debug.DebugVariableNode;
 

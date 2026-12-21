@@ -62,6 +62,7 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
     private static Region findBestRegion(List<String> left, int lStart, int lEnd,
             List<String> right, int rStart, int rEnd) {
         Map<String, List<Integer>> index = buildIndex(right, rStart, rEnd);
+        Region bounds = new Region(lStart, lEnd, rStart, rEnd);
         Region best = null;
         int bestOccurrence = MAX_CHAIN_LENGTH + 1;
 
@@ -72,7 +73,7 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
                 continue;
             }
             for (int rPos : occurrences) {
-                Region candidate = expandRegion(left, lStart, lEnd, right, rStart, rEnd, i, rPos);
+                Region candidate = expandRegion(left, right, bounds, i, rPos);
                 if (isBetter(candidate, occurrences.size(), best, bestOccurrence)) {
                     best = candidate;
                     bestOccurrence = occurrences.size();
@@ -91,17 +92,17 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         return candLen > bestLen || (candLen == bestLen && occ < bestOcc);
     }
 
-    private static Region expandRegion(List<String> left, int lStart, int lEnd,
-            List<String> right, int rStart, int rEnd, int lIdx, int rIdx) {
+    private static Region expandRegion(List<String> left, List<String> right,
+            Region bounds, int lIdx, int rIdx) {
         int a = lIdx;
         int b = rIdx;
-        while (a > lStart && b > rStart && left.get(a - 1).equals(right.get(b - 1))) {
+        while (a > bounds.lStart && b > bounds.rStart && left.get(a - 1).equals(right.get(b - 1))) {
             a--;
             b--;
         }
         int c = lIdx + 1;
         int d = rIdx + 1;
-        while (c < lEnd && d < rEnd && left.get(c).equals(right.get(d))) {
+        while (c < bounds.lEnd && d < bounds.rEnd && left.get(c).equals(right.get(d))) {
             c++;
             d++;
         }

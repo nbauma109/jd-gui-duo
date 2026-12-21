@@ -659,12 +659,21 @@ public class DiffPanel extends JPanel {
 	private Color fillColorFor(Difference d) {
 		boolean dark = isDarkEditorBackground();
 		if (d.getLeftStart() == d.getLeftEnd()) {
-			return addedFill != null ? addedFill : (dark ? INSERTED_DARK : INSERTED_LIGHT);
+			if (addedFill != null) {
+				return addedFill;
+			}
+			return dark ? INSERTED_DARK : INSERTED_LIGHT;
 		}
 		if (d.getRightStart() == d.getRightEnd()) {
-			return removedFill != null ? removedFill : (dark ? DELETED_DARK : DELETED_LIGHT);
+			if (removedFill != null) {
+				return removedFill;
+			}
+			return dark ? DELETED_DARK : DELETED_LIGHT;
 		}
-		return changedFill != null ? changedFill : (dark ? CHANGED_DARK : CHANGED_LIGHT);
+		if (changedFill != null) {
+			return changedFill;
+		}
+		return dark ? CHANGED_DARK : CHANGED_LIGHT;
 	}
 
 
@@ -1019,7 +1028,10 @@ public class DiffPanel extends JPanel {
 
 
 		private Color fillColorFor(Color light, Color dark) {
-			return changedFill != null ? changedFill : (isDarkEditorBackground() ? dark : light);
+			if (changedFill != null) {
+				return changedFill;
+			}
+			return isDarkEditorBackground() ? dark : light;
 		}
 
 
