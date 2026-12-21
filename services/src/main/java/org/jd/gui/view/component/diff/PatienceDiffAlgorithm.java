@@ -6,8 +6,10 @@
  */
 package org.jd.gui.view.component.diff;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,36 +34,47 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
         return List.copyOf(changes);
     }
 
-    private static void diffRange(List<String> left, int lStart, int lEnd,
-            List<String> right, int rStart, int rEnd, List<Difference> changes) {
-        checkCancelled();
-        int prefix = commonPrefix(left, lStart, lEnd, right, rStart, rEnd);
-        lStart += prefix;
-        rStart += prefix;
-        int suffix = commonSuffix(left, lStart, lEnd, right, rStart, rEnd);
-        lEnd -= suffix;
-        rEnd -= suffix;
+    private static void diffRange(List<String> left, int startL, int endL,
+            List<String> right, int startR, int endR, List<Difference> changes) {
+        Deque<int[]> stack = new ArrayDeque<>();
+        stack.push(new int[] {startL, endL, startR, endR});
+        while (!stack.isEmpty()) {
+            checkCancelled();
+            int[] range = stack.pop();
+            int lStart = range[0];
+            int lEnd = range[1];
+            int rStart = range[2];
+            int rEnd = range[3];
+            int prefix = commonPrefix(left, lStart, lEnd, right, rStart, rEnd);
+            lStart += prefix;
+            rStart += prefix;
+            int suffix = commonSuffix(left, lStart, lEnd, right, rStart, rEnd);
+            lEnd -= suffix;
+            rEnd -= suffix;
 
-        if (lStart == lEnd && rStart == rEnd) {
-            return;
+            if (lStart == lEnd && rStart == rEnd) {
+                continue;
+            }
+            if (lStart == lEnd || rStart == rEnd) {
+                changes.add(new Difference(lStart, lEnd, rStart, rEnd));
+                continue;
+            }
+            List<int[]> anchors = uniqueLisAnchors(left, lStart, lEnd, right, rStart, rEnd);
+            if (anchors.isEmpty()) {
+                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
+                continue;
+            }
+            // Push gaps in reverse order so differences are emitted in forward order.
+            int[] last = anchors.get(anchors.size() - 1);
+            stack.push(new int[] {last[0] + 1, lEnd, last[1] + 1, rEnd});
+            for (int i = anchors.size() - 1; i > 0; i--) {
+                int[] prevAnchor = anchors.get(i - 1);
+                int[] anchor = anchors.get(i);
+                stack.push(new int[] {prevAnchor[0] + 1, anchor[0], prevAnchor[1] + 1, anchor[1]});
+            }
+            int[] first = anchors.get(0);
+            stack.push(new int[] {lStart, first[0], rStart, first[1]});
         }
-        if (lStart == lEnd || rStart == rEnd) {
-            changes.add(new Difference(lStart, lEnd, rStart, rEnd));
-            return;
-        }
-        List<int[]> anchors = uniqueLisAnchors(left, lStart, lEnd, right, rStart, rEnd);
-        if (anchors.isEmpty()) {
-            appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
-            return;
-        }
-        int curL = lStart;
-        int curR = rStart;
-        for (int[] anchor : anchors) {
-            diffRange(left, curL, anchor[0], right, curR, anchor[1], changes);
-            curL = anchor[0] + 1;
-            curR = anchor[1] + 1;
-        }
-        diffRange(left, curL, lEnd, right, curR, rEnd, changes);
     }
 
     private static List<int[]> uniqueLisAnchors(List<String> left, int lStart, int lEnd,
@@ -152,6 +165,7 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
         int limit = Math.min(lEnd - lStart, rEnd - rStart);
         int i = 0;
         while (i < limit && left.get(lStart + i).equals(right.get(rStart + i))) {
+            checkCancelled();
             i++;
         }
         return i;
@@ -162,6 +176,7 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
         int limit = Math.min(lEnd - lStart, rEnd - rStart);
         int i = 0;
         while (i < limit && left.get(lEnd - 1 - i).equals(right.get(rEnd - 1 - i))) {
+            checkCancelled();
             i++;
         }
         return i;

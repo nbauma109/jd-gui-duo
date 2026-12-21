@@ -34,17 +34,23 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_ADDED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_ADDED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_ALGORITHM;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_CHANGED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_CHANGED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_REMOVED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_DIFF_REMOVED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_ENABLED;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_SEARCH_HIGHLIGHT_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DEFAULT_SELECTION_HIGHLIGHT_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_ADDED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_ADDED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_ALGORITHM_KEY;
 import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_CHANGED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_CHANGED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_REMOVED_COLOR;
+import static org.jd.gui.util.decompiler.GuiPreferences.DIFF_REMOVED_DARK_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.FONT_SIZE_KEY;
 import static org.jd.gui.util.decompiler.GuiPreferences.FONT_FAMILY_KEY;
 import static org.jd.gui.util.decompiler.GuiPreferences.SEARCH_HIGHLIGHT_COLOR;
@@ -86,6 +92,10 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
     protected Color diffAddedColor = Color.decode(DEFAULT_DIFF_ADDED_COLOR);
     protected Color diffRemovedColor = Color.decode(DEFAULT_DIFF_REMOVED_COLOR);
     protected Color diffChangedColor = Color.decode(DEFAULT_DIFF_CHANGED_COLOR);
+    protected Color diffAddedDarkColor = Color.decode(DEFAULT_DIFF_ADDED_DARK_COLOR);
+    protected Color diffRemovedDarkColor = Color.decode(DEFAULT_DIFF_REMOVED_DARK_COLOR);
+    protected Color diffChangedDarkColor = Color.decode(DEFAULT_DIFF_CHANGED_DARK_COLOR);
+    protected boolean darkMode;
 
     public ViewerPreferencesProvider() {
         super(new GridLayout(11, 2, 6, 4));
@@ -231,6 +241,7 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
             preferences.get(SELECTION_HIGHLIGHT_COLOR),
             Color.decode(DEFAULT_SELECTION_HIGHLIGHT_COLOR)
         );
+        darkMode = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"));
         diffAddedColor = decodeColor(
             preferences.get(DIFF_ADDED_COLOR),
             Color.decode(DEFAULT_DIFF_ADDED_COLOR)
@@ -242,6 +253,18 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
         diffChangedColor = decodeColor(
             preferences.get(DIFF_CHANGED_COLOR),
             Color.decode(DEFAULT_DIFF_CHANGED_COLOR)
+        );
+        diffAddedDarkColor = decodeColor(
+            preferences.get(DIFF_ADDED_DARK_COLOR),
+            Color.decode(DEFAULT_DIFF_ADDED_DARK_COLOR)
+        );
+        diffRemovedDarkColor = decodeColor(
+            preferences.get(DIFF_REMOVED_DARK_COLOR),
+            Color.decode(DEFAULT_DIFF_REMOVED_DARK_COLOR)
+        );
+        diffChangedDarkColor = decodeColor(
+            preferences.get(DIFF_CHANGED_DARK_COLOR),
+            Color.decode(DEFAULT_DIFF_CHANGED_DARK_COLOR)
         );
         diffAlgorithmComboBox.setSelectedItem(DiffAlgorithmType.fromPreference(preferences.get(DIFF_ALGORITHM_KEY)));
         updateColorPreviews();
@@ -263,6 +286,9 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
         preferences.put(DIFF_ADDED_COLOR, encodeColor(diffAddedColor));
         preferences.put(DIFF_REMOVED_COLOR, encodeColor(diffRemovedColor));
         preferences.put(DIFF_CHANGED_COLOR, encodeColor(diffChangedColor));
+        preferences.put(DIFF_ADDED_DARK_COLOR, encodeColor(diffAddedDarkColor));
+        preferences.put(DIFF_REMOVED_DARK_COLOR, encodeColor(diffRemovedDarkColor));
+        preferences.put(DIFF_CHANGED_DARK_COLOR, encodeColor(diffChangedDarkColor));
         DiffAlgorithmType algorithm = (DiffAlgorithmType) diffAlgorithmComboBox.getSelectedItem();
         preferences.put(DIFF_ALGORITHM_KEY, algorithm != null ? algorithm.name() : DEFAULT_DIFF_ALGORITHM);
     }
@@ -322,6 +348,9 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
         diffAddedColor = Color.decode(DEFAULT_DIFF_ADDED_COLOR);
         diffRemovedColor = Color.decode(DEFAULT_DIFF_REMOVED_COLOR);
         diffChangedColor = Color.decode(DEFAULT_DIFF_CHANGED_COLOR);
+        diffAddedDarkColor = Color.decode(DEFAULT_DIFF_ADDED_DARK_COLOR);
+        diffRemovedDarkColor = Color.decode(DEFAULT_DIFF_REMOVED_DARK_COLOR);
+        diffChangedDarkColor = Color.decode(DEFAULT_DIFF_CHANGED_DARK_COLOR);
         diffAlgorithmComboBox.setSelectedItem(DiffAlgorithmType.fromPreference(DEFAULT_DIFF_ALGORITHM));
         updateColorPreviews();
         firePreferencesChanged();
@@ -363,27 +392,42 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
     }
 
     protected void chooseDiffAddedColor() {
-        Color color = JColorChooser.showDialog(this, "Diff Added Color", diffAddedColor);
+        Color current = darkMode ? diffAddedDarkColor : diffAddedColor;
+        Color color = JColorChooser.showDialog(this, "Diff Added Color", current);
         if (color != null) {
-            diffAddedColor = color;
+            if (darkMode) {
+                diffAddedDarkColor = color;
+            } else {
+                diffAddedColor = color;
+            }
             updateColorPreviews();
             firePreferencesChanged();
         }
     }
 
     protected void chooseDiffRemovedColor() {
-        Color color = JColorChooser.showDialog(this, "Diff Removed Color", diffRemovedColor);
+        Color current = darkMode ? diffRemovedDarkColor : diffRemovedColor;
+        Color color = JColorChooser.showDialog(this, "Diff Removed Color", current);
         if (color != null) {
-            diffRemovedColor = color;
+            if (darkMode) {
+                diffRemovedDarkColor = color;
+            } else {
+                diffRemovedColor = color;
+            }
             updateColorPreviews();
             firePreferencesChanged();
         }
     }
 
     protected void chooseDiffChangedColor() {
-        Color color = JColorChooser.showDialog(this, "Diff Changed Color", diffChangedColor);
+        Color current = darkMode ? diffChangedDarkColor : diffChangedColor;
+        Color color = JColorChooser.showDialog(this, "Diff Changed Color", current);
         if (color != null) {
-            diffChangedColor = color;
+            if (darkMode) {
+                diffChangedDarkColor = color;
+            } else {
+                diffChangedColor = color;
+            }
             updateColorPreviews();
             firePreferencesChanged();
         }
@@ -396,12 +440,15 @@ public class ViewerPreferencesProvider extends JPanel implements PreferencesPane
         searchHighlightColorButton.setText(encodeColor(searchHighlightColor));
         selectionHighlightColorPreview.setBackground(selectionHighlightColor);
         selectionHighlightColorButton.setText(encodeColor(selectionHighlightColor));
-        diffAddedColorPreview.setBackground(diffAddedColor);
-        diffAddedColorButton.setText(encodeColor(diffAddedColor));
-        diffRemovedColorPreview.setBackground(diffRemovedColor);
-        diffRemovedColorButton.setText(encodeColor(diffRemovedColor));
-        diffChangedColorPreview.setBackground(diffChangedColor);
-        diffChangedColorButton.setText(encodeColor(diffChangedColor));
+        Color activeAdded = darkMode ? diffAddedDarkColor : diffAddedColor;
+        Color activeRemoved = darkMode ? diffRemovedDarkColor : diffRemovedColor;
+        Color activeChanged = darkMode ? diffChangedDarkColor : diffChangedColor;
+        diffAddedColorPreview.setBackground(activeAdded);
+        diffAddedColorButton.setText(encodeColor(activeAdded));
+        diffRemovedColorPreview.setBackground(activeRemoved);
+        diffRemovedColorButton.setText(encodeColor(activeRemoved));
+        diffChangedColorPreview.setBackground(activeChanged);
+        diffChangedColorButton.setText(encodeColor(activeChanged));
     }
 
     protected JPanel createColorPreview() {

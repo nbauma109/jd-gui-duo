@@ -6,7 +6,9 @@
  */
 package org.jd.gui.view.component.diff;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,30 +35,35 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         return List.copyOf(changes);
     }
 
-    private static void diffRange(List<String> left, int lStart, int lEnd,
-            List<String> right, int rStart, int rEnd, List<Difference> changes) {
-        checkCancelled();
-        int prefix = commonPrefix(left, lStart, lEnd, right, rStart, rEnd);
-        lStart += prefix;
-        rStart += prefix;
-        int suffix = commonSuffix(left, lStart, lEnd, right, rStart, rEnd);
-        lEnd -= suffix;
-        rEnd -= suffix;
+    private static void diffRange(List<String> left, int startL, int endL,
+            List<String> right, int startR, int endR, List<Difference> changes) {
+        Deque<Region> stack = new ArrayDeque<>();
+        stack.push(new Region(startL, endL, startR, endR));
+        while (!stack.isEmpty()) {
+            checkCancelled();
+            Region range = stack.pop();
+            int prefix = commonPrefix(left, range.lStart, range.lEnd, right, range.rStart, range.rEnd);
+            int lStart = range.lStart + prefix;
+            int rStart = range.rStart + prefix;
+            int suffix = commonSuffix(left, lStart, range.lEnd, right, rStart, range.rEnd);
+            int lEnd = range.lEnd - suffix;
+            int rEnd = range.rEnd - suffix;
 
-        if (lStart == lEnd && rStart == rEnd) {
-            return;
+            if (lStart == lEnd && rStart == rEnd) {
+                continue;
+            }
+            if (lStart == lEnd || rStart == rEnd) {
+                changes.add(new Difference(lStart, lEnd, rStart, rEnd));
+                continue;
+            }
+            Region best = findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
+            if (best == null) {
+                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
+                continue;
+            }
+            stack.push(new Region(best.lEnd, lEnd, best.rEnd, rEnd));
+            stack.push(new Region(lStart, best.lStart, rStart, best.rStart));
         }
-        if (lStart == lEnd || rStart == rEnd) {
-            changes.add(new Difference(lStart, lEnd, rStart, rEnd));
-            return;
-        }
-        Region best = findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
-        if (best == null) {
-            appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
-            return;
-        }
-        diffRange(left, lStart, best.lStart, right, rStart, best.rStart, changes);
-        diffRange(left, best.lEnd, lEnd, right, best.rEnd, rEnd, changes);
     }
 
     private static Region findBestRegion(List<String> left, int lStart, int lEnd,
@@ -97,12 +104,14 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         int a = lIdx;
         int b = rIdx;
         while (a > bounds.lStart && b > bounds.rStart && left.get(a - 1).equals(right.get(b - 1))) {
+            checkCancelled();
             a--;
             b--;
         }
         int c = lIdx + 1;
         int d = rIdx + 1;
         while (c < bounds.lEnd && d < bounds.rEnd && left.get(c).equals(right.get(d))) {
+            checkCancelled();
             c++;
             d++;
         }
@@ -136,6 +145,7 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         int limit = Math.min(lEnd - lStart, rEnd - rStart);
         int i = 0;
         while (i < limit && left.get(lStart + i).equals(right.get(rStart + i))) {
+            checkCancelled();
             i++;
         }
         return i;
@@ -146,6 +156,7 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
         int limit = Math.min(lEnd - lStart, rEnd - rStart);
         int i = 0;
         while (i < limit && left.get(lEnd - 1 - i).equals(right.get(rEnd - 1 - i))) {
+            checkCancelled();
             i++;
         }
         return i;

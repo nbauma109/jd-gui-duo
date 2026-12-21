@@ -102,6 +102,22 @@ final class DiffSearchBar extends JPanel {
 			DiffKeyBinding.FIND_PREVIOUS.resolve(),
 			DiffKeyBinding.CLOSE_SEARCH.resolve()
 		);
+		java.util.Map<String, String> prefs = new java.util.HashMap<>();
+		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_MATCH_CASE, DiffKeyBinding.MATCH_CASE);
+		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_WHOLE_WORD, DiffKeyBinding.WHOLE_WORD);
+		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_REGEX, DiffKeyBinding.REGEX);
+		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_HIGHLIGHT, DiffKeyBinding.HIGHLIGHT_ALL);
+		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_WRAP_AROUND, DiffKeyBinding.WRAP);
+		options.refreshTooltips(prefs);
+	}
+
+
+	private static void putIfBound(java.util.Map<String, String> prefs,
+			org.jd.gui.util.KeyBindings.Binding target, DiffKeyBinding source) {
+		javax.swing.KeyStroke stroke = source.resolve();
+		if (stroke != null) {
+			prefs.put(target.getPreferenceKey(), stroke.toString());
+		}
 	}
 
 

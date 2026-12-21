@@ -37,10 +37,13 @@ public class ConfigFileUtil {
     private static File linuxConfigFile() {
         String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
         if (xdgConfigHome != null && !xdgConfigHome.isBlank()) {
-            return new File(xdgConfigHome, CONFIG_FILENAME);
+            File dir = new File(xdgConfigHome);
+            ensureDirectory(dir);
+            return new File(dir, CONFIG_FILENAME);
         }
         File userConfigDir = new File(System.getProperty("user.home"), ".config");
-        if (userConfigDir.exists()) {
+        ensureDirectory(userConfigDir);
+        if (userConfigDir.isDirectory()) {
             return new File(userConfigDir, CONFIG_FILENAME);
         }
         return new File(CONFIG_FILENAME);
@@ -49,16 +52,25 @@ public class ConfigFileUtil {
     private static File windowsConfigFile() {
         String roamingConfigHome = System.getenv("APPDATA");
         if (roamingConfigHome != null && !roamingConfigHome.isBlank()) {
-            return new File(roamingConfigHome, CONFIG_FILENAME);
+            File dir = new File(roamingConfigHome);
+            ensureDirectory(dir);
+            return new File(dir, CONFIG_FILENAME);
         }
         return new File(CONFIG_FILENAME);
     }
 
     private static File macConfigFile() {
         File preferencesDir = new File(System.getProperty("user.home"), "Library/Preferences");
-        if (preferencesDir.exists()) {
+        ensureDirectory(preferencesDir);
+        if (preferencesDir.isDirectory()) {
             return new File(preferencesDir, CONFIG_FILENAME);
         }
         return new File(CONFIG_FILENAME);
+    }
+
+    private static void ensureDirectory(File dir) {
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
     }
 }

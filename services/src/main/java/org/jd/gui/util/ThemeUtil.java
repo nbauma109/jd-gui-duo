@@ -90,15 +90,19 @@ public class ThemeUtil {
         }
         String family = preferences.get(GuiPreferences.FONT_FAMILY_KEY);
         String fontSize = preferences.get(GuiPreferences.FONT_SIZE_KEY);
-        int size = 12;
-        if (fontSize != null) {
+        float size = 12f;
+        if (fontSize != null && !fontSize.isBlank()) {
             try {
-                size = Math.round(Float.parseFloat(fontSize));
-            } catch (Exception e) {
-                ExceptionUtil.printStackTrace(e);
+                float parsed = Float.parseFloat(fontSize);
+                if (Float.isFinite(parsed) && parsed > 0f) {
+                    size = parsed;
+                }
+            } catch (NumberFormatException _) {
+                // Keep default font size.
             }
         }
-        diffPanel.setEditorFont(new Font(family == null || family.isBlank() ? Font.MONOSPACED : family, Font.PLAIN, size));
+        String resolvedFamily = (family == null || family.isBlank()) ? Font.MONOSPACED : family;
+        diffPanel.setEditorFont(new Font(resolvedFamily, Font.PLAIN, 12).deriveFont(size));
         applyHighlightColors(preferences, diffPanel);
         applyDiffColors(preferences, diffPanel);
         diffPanel.setDiffAlgorithm(DiffAlgorithmType.fromPreference(preferences.get(GuiPreferences.DIFF_ALGORITHM_KEY)).create());
@@ -119,9 +123,16 @@ public class ThemeUtil {
     }
 
     private static void applyDiffColors(Map<String, String> preferences, DiffPanel diffPanel) {
-        Color added = decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_COLOR), null);
-        Color removed = decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_COLOR), null);
-        Color changed = decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_COLOR), null);
+        boolean darkMode = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"));
+        Color added = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_COLOR), null);
+        Color removed = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_COLOR), null);
+        Color changed = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_COLOR), null);
         diffPanel.setDiffColors(added, removed, changed);
     }
 

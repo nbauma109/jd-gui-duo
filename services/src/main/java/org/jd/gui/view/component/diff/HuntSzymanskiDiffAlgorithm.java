@@ -89,6 +89,7 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
             int leftIndex, List<Integer> rhs) {
         int current = length;
         for (int rightIndex : rhs) {
+            checkCancelled();
             int k = lowerBound(thresholds, current, rightIndex);
             if (rightIndex < thresholds[k]) {
                 thresholds[k] = rightIndex;

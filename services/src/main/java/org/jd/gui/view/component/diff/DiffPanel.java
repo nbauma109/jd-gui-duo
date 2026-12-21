@@ -242,6 +242,11 @@ public class DiffPanel extends JPanel {
 	 *
 	 * @param algorithm Line comparison strategy.
 	 */
+	public static DiffAlgorithm defaultAlgorithm() {
+		return DEFAULT_ALGORITHM;
+	}
+
+
 	public void setDiffAlgorithm(DiffAlgorithm algorithm) {
 		this.algorithm = Objects.requireNonNull(algorithm);
 		refresh();
@@ -260,6 +265,8 @@ public class DiffPanel extends JPanel {
 	 */
 	public void setLeftAndRight(String original, String originalStyle, String originalTitle,
 			String revised, String revisedStyle, String revisedTitle) {
+		Objects.requireNonNull(original, "original");
+		Objects.requireNonNull(revised, "revised");
 		left.setContent(original, originalStyle, originalTitle);
 		right.setContent(revised, revisedStyle, revisedTitle);
 		refresh();

@@ -27,9 +27,15 @@ public final class GuiPreferences {
     public static final String DIFF_ADDED_COLOR                  = "ViewerPreferences.diffAdded.color";
     public static final String DIFF_REMOVED_COLOR                = "ViewerPreferences.diffRemoved.color";
     public static final String DIFF_CHANGED_COLOR                = "ViewerPreferences.diffChanged.color";
+    public static final String DIFF_ADDED_DARK_COLOR             = "ViewerPreferences.diffAddedDark.color";
+    public static final String DIFF_REMOVED_DARK_COLOR           = "ViewerPreferences.diffRemovedDark.color";
+    public static final String DIFF_CHANGED_DARK_COLOR           = "ViewerPreferences.diffChangedDark.color";
     public static final String DEFAULT_DIFF_ADDED_COLOR          = "0xE5F2E5";
     public static final String DEFAULT_DIFF_REMOVED_COLOR        = "0xFFE5E5";
     public static final String DEFAULT_DIFF_CHANGED_COLOR        = "0xE5F2FF";
+    public static final String DEFAULT_DIFF_ADDED_DARK_COLOR     = "0x285028";
+    public static final String DEFAULT_DIFF_REMOVED_DARK_COLOR   = "0x502828";
+    public static final String DEFAULT_DIFF_CHANGED_DARK_COLOR   = "0x284664";
     public static final String ERROR_BACKGROUND_COLOR            = "JdGuiPreferences.errorBackgroundColor";
     public static final String DECOMPILE_ENGINE                  = "ClassFileDecompilerPreferences.decompileEngine";
     public static final String SHOW_COMPILER_ERRORS              = "ClassFileDecompilerPreferences.showCompilerErrors";

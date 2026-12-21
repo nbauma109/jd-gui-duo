@@ -14,7 +14,7 @@ import java.util.function.Supplier;
  */
 public enum DiffAlgorithmType {
 
-    MYERS("Myers (shortest edit script)", MyersDiffAlgorithm::new),
+    MYERS("Myers (shortest edit script)", DiffPanel::defaultAlgorithm),
     HUNT_SZYMANSKI("Hunt–Szymanski (classic diff / NetBeans)", HuntSzymanskiDiffAlgorithm::new),
     PATIENCE("Patience (unique-line anchors)", PatienceDiffAlgorithm::new),
     HISTOGRAM("Histogram (low-frequency anchors)", HistogramDiffAlgorithm::new);
