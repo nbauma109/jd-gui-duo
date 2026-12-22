@@ -66,13 +66,13 @@ jobs:
       pull-requests: write
       statuses: read
     steps:
-      - uses: nbauma109/ci/review-fallback@fb04fe051a84f5aae004c1c8e6366c80a158b084
+      - uses: nbauma109/ci/review-fallback@a509de7f0e118ebcdd9fea8e87edd9e3f624f574
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
           fallback-reviewer: random
 
-      - uses: nbauma109/ci/merge@fb04fe051a84f5aae004c1c8e6366c80a158b084
+      - uses: nbauma109/ci/merge@a509de7f0e118ebcdd9fea8e87edd9e3f624f574
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
