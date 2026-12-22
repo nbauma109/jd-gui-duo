@@ -604,14 +604,13 @@ public final class DockablePanel extends JPanel {
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                dock(position); // Closing the window brings the tabs back to their previous edge.
+                redockFloating(); // Closing is not an explicit change to the shared layout.
             }
 
             @Override
             public void windowClosed(WindowEvent e) {
                 if (floatingWindow == dialog) {
-                    disposeFloating();
-                    displayDocked();
+                    redockFloating();
                 }
             }
         });
@@ -628,6 +627,17 @@ public final class DockablePanel extends JPanel {
         dialog.setSize(floatingSize);
         dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
+    }
+
+    private void redockFloating() {
+        disposeFloating();
+        // Another archive may have changed the shared edge or collapse state while this one floated.
+        position = savedPosition();
+        if (userCollapsed()) {
+            displayCollapsed();
+        } else {
+            displayDocked();
+        }
     }
 
     private void disposeFloating() {
@@ -647,8 +657,7 @@ public final class DockablePanel extends JPanel {
         }
         if (!isDisplayable()) {
             // The archive was closed, or the owner was disposed. Do not retain an orphan window.
-            disposeFloating();
-            displayDocked();
+            redockFloating();
         } else if (floatingWindow.isVisible() != isShowing()) {
             boolean autoFocus = floatingWindow.isAutoRequestFocus();
             floatingWindow.setAutoRequestFocus(false);

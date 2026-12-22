@@ -204,23 +204,6 @@ class DockablePanelTest {
     }
 
     @Test
-    void switchingArchiveAdoptsUpdatedExplorerPreferences() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            Map<String, String> preferences = new HashMap<>();
-            Fixture first = new Fixture(preferences, List.of(), true);
-            Fixture second = new Fixture(preferences, List.of(), true);
-            first.choose("Dock Bottom");
-            first.layout().setDividerLocation(360);
-            first.flap().doClick(0);
-            second.dock.restoreDockedLayout();
-            second.assertDirection(SwingConstants.NORTH);
-            second.flap().doClick(0);
-            assertThat(second.layout().getDividerLocation()).isEqualTo(360);
-            assertThat(second.layout().getOrientation()).isEqualTo(JSplitPane.VERTICAL_SPLIT);
-        });
-    }
-
-    @Test
     void nestedDocksProtectTheEditorWhenEitherDividerIsMoved() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (boolean horizontal : List.of(true, false)) {
@@ -455,6 +438,41 @@ class DockablePanelTest {
                 }
             });
         }
+    }
+
+    @Test
+    @Tag("gui")
+    void closingFloatingExplorerPreservesAnotherArchivesDockChoice() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<String, String> preferences = new HashMap<>();
+            Fixture first = new Fixture(preferences, List.of(), true);
+            Fixture second = new Fixture(preferences, List.of(), true);
+            JFrame frame = new JFrame();
+            try {
+                JTabbedPane archives = new JTabbedPane();
+                archives.addTab("First", first.dock);
+                archives.addTab("Second", second.dock);
+                frame.setContentPane(archives);
+                frame.setSize(1000, 600);
+                frame.setVisible(true);
+                first.choose(FLOATING);
+                JDialog floating = (JDialog) SwingUtilities.getWindowAncestor(first.tabs);
+                archives.setSelectedIndex(1);
+                second.choose("Dock Bottom");
+                second.flap().doClick(0);
+                Map<String, String> saved = Map.copyOf(preferences);
+                archives.setSelectedIndex(0);
+                floating.dispatchEvent(new WindowEvent(floating, WindowEvent.WINDOW_CLOSING));
+                assertThat(floating.isDisplayable()).isFalse();
+                assertThat(preferences).isEqualTo(saved);
+                assertThat(first.dock.getSplitPane()).isNull();
+                first.assertDirection(SwingConstants.NORTH);
+                first.flap().doClick(0);
+                assertThat(first.layout().getOrientation()).isEqualTo(JSplitPane.VERTICAL_SPLIT);
+            } finally {
+                frame.dispose();
+            }
+        });
     }
 
     private static final class Fixture {

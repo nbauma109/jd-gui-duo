@@ -348,6 +348,38 @@ class TabbedPanelsTest {
     }
 
     @Test
+    void switchingArchiveAdoptsUpdatedExplorerPreferences() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Archive first = new Archive(api());
+            Archive second = new Archive(api());
+            MainTabbedPanel<TreeTabbedPanel<Node>> main = new MainTabbedPanel<>(api());
+            main.preferencesChanged(preferences);
+            main.addPage("first.jar", () -> null, "first", first.panel);
+            main.addPage("second.jar", () -> null, "second", second.panel);
+            main.setSize(1000, 700);
+            main.getTabbedPane().setSelectedIndex(0);
+            DockablePanel firstDock = first.panel.getExplorerDock();
+            DockablePanel secondDock = second.panel.getExplorerDock();
+            item(firstDock.createDockPopup(), "Dock Bottom").doClick(0);
+            layoutTree(main);
+            first.split().setDividerLocation(360);
+            int savedHeight = Integer.parseInt(preferences.get("UIProjectExplorer.dockHeight"));
+            // Set the shared collapse preference via the actual flap.
+            javax.swing.JButton flap = java.util.Arrays.stream(first.split().getParent().getComponents())
+                    .filter(javax.swing.JButton.class::isInstance).map(javax.swing.JButton.class::cast)
+                    .filter(button -> "UIProjectExplorer.flap".equals(button.getName())).findFirst().orElseThrow();
+            flap.doClick(0);
+            main.getTabbedPane().setSelectedIndex(1);
+            assertThat(secondDock.getSplitPane()).isNull();
+            assertThat(item(secondDock.createDockPopup(), "Dock Bottom").isSelected()).isTrue();
+            second.panel.showExplorerPanel();
+            layoutTree(main);
+            assertThat(second.split().getOrientation()).isEqualTo(javax.swing.JSplitPane.VERTICAL_SPLIT);
+            assertThat(second.split().getRightComponent().getHeight()).isEqualTo(savedHeight);
+        });
+    }
+
+    @Test
     void archiveTabChromeIncludesTheLookAndFeelContentBorder() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             MainTabbedPanel<Page> main = new MainTabbedPanel<>(api());

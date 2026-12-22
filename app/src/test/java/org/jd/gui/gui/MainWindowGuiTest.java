@@ -8,6 +8,13 @@
 package org.jd.gui.gui;
 
 import org.junit.jupiter.api.Test;
+import org.assertj.swing.edt.GuiActionRunner;
+import org.jd.gui.view.component.panel.DockablePanel;
+
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JSplitPane;
+import java.awt.Container;
 
 import java.awt.event.KeyEvent;
 
@@ -35,6 +42,55 @@ class MainWindowGuiTest extends GuiTestBase {
         assertThat(isMenuEnabled("Navigation", "Open Type...")).isFalse();
         assertThat(isMenuEnabled("Navigation", "Go to Line...")).isFalse();
         assertThat(isMenuEnabled("Search", "Search...")).isFalse();
+    }
+
+    @Test
+    void dockDebugPanelMainMenuRemainsUsableInAClippedLayout() {
+        DockablePanel dock = findAll(DockablePanel.class, candidate -> candidate.isShowing()).getFirst();
+        GuiActionRunner.execute(() -> {
+            JFrame frame = (JFrame) window.target();
+            JMenu menu = (JMenu) menuItem(frame.getJMenuBar(), "Debug", "Dock Debug Panel");
+            assertThat(menu.isEnabled()).isTrue();
+            java.awt.Dimension size = dock.getSize();
+            boolean initiallyCollapsed = dock.getComponentCount() == 2;
+            try {
+                chooseDockFromMainMenu(frame, menu, "Dock Bottom");
+                dock.setSize(1000, 48);
+                layoutTree(dock);
+                chooseDockFromMainMenu(frame, menu, "Dock Right");
+                layoutTree(dock);
+                JSplitPane split = java.util.Arrays.stream(((Container) dock.getComponent(0)).getComponents())
+                        .filter(JSplitPane.class::isInstance).map(JSplitPane.class::cast).findFirst().orElseThrow();
+                assertThat(split.getOrientation()).isEqualTo(JSplitPane.HORIZONTAL_SPLIT);
+            } finally {
+                chooseDockFromMainMenu(frame, menu, "Dock Right");
+                if (initiallyCollapsed) {
+                    java.util.Arrays.stream(((Container) dock.getComponent(0)).getComponents())
+                            .filter(javax.swing.JButton.class::isInstance).map(javax.swing.JButton.class::cast)
+                            .filter(button -> "UIRemoteDebug.flap".equals(button.getName())).findFirst().orElseThrow().doClick(0);
+                }
+                dock.setSize(size);
+                frame.validate();
+            }
+        });
+    }
+
+    private static void chooseDockFromMainMenu(JFrame frame, JMenu menu, String side) {
+        menu.setSelected(true);
+        try {
+            menuItem(frame.getJMenuBar(), "Debug", "Dock Debug Panel", side).doClick(0);
+        } finally {
+            menu.setSelected(false);
+        }
+    }
+
+    private static void layoutTree(Container container) {
+        container.doLayout();
+        for (java.awt.Component child : container.getComponents()) {
+            if (child instanceof Container nested) {
+                layoutTree(nested);
+            }
+        }
     }
 
     @Test

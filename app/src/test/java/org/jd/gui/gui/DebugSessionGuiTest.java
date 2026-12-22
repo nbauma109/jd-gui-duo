@@ -96,7 +96,8 @@ class DebugSessionGuiTest extends DebugGuiTestBase {
             panelButton("UIProjectExplorer.flap").click();
             waitUntil("the threads panel is hidden", () -> threadRows().isEmpty());
             clickMenu("Navigation", "Show Explorer Panel");
-            waitForLocation("demo.Main.main() line: 8");
+            waitUntil("the reopened thread tree shows the current frame",
+                    () -> threadRows().contains("demo.Main.main() line: 8"));
         } finally {
             clickMenu("Debug", "Show Debug Panel");
             clickMenu("Navigation", "Show Explorer Panel");
