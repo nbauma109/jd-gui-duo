@@ -8,7 +8,16 @@ reviews:
   # Set the review profile: quiet for only the most important feedback, chill for balanced feedback,
   # assertive for more feedback (which may feel nitpicky).
   # Default: chill
-  profile: quiet
+  profile: assertive
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Apply the Pareto principle: prioritize the few actionable issues with the greatest
+        impact on correctness, security, regressions, reliability, and maintainability.
+        Be assertive about real, evidenced defects; explain their impact and a concrete fix.
+        Avoid excessive nitpicking, stylistic preferences, speculative edge cases,
+        duplicate findings, and unrelated refactoring. Do not flag minor issues unless
+        their cumulative effect is material. Never suppress genuine high-impact defects.
   auto_review:
     # Automatic Review | Review PRs automatically.
     # Default: true
@@ -51,7 +60,7 @@ reviews:
   in_progress_fortune: false
   # Generate a poem in the walkthrough comment.
   # Default: false
-  poem: false
+  poem: true
   # Prompt for Coding Agents | Include the '🤖 Prompt for Coding Agents' section in inline review
   # comments to provide codegen instructions for AI agents.
   # Default: true
@@ -118,7 +127,7 @@ reviews:
 chat:
   # Generate art in chat responses (ASCII or emoji).
   # Default: true
-  art: false
+  art: true
 issue_enrichment:
   auto_enrich:
     # Automatic Issue Enrichment | Analyze and enrich issues with additional context (related code,
