@@ -1,0 +1,4 @@
+# In Kai settings: Automatic reviews > When to review > Only when asked.
+# Keep the real review and inline findings; never change the PR description.
+description: "off"
+detail: full
