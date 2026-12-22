@@ -2,7 +2,7 @@ name: Review relay
 
 # A review starts no workflow of the default branch, so this one starts merge.yml there for the
 # reviews which matter. merge.yml checks the verdict and every gate itself.
-# Devin also posts a commit status that can finish after the review is submitted.
+# Devin and Kai also post a commit status that can finish after the review is submitted.
 on:
   pull_request_review:
     types: [ submitted ]
@@ -19,6 +19,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.review.user.login == 'devin-ai-integration[bot]' ||
        github.event.review.user.login == 'cubic-dev-ai[bot]' ||
+       github.event.review.user.login == 'kaicontext[bot]' ||
+       github.event.review.user.login == 'qodo-free-for-open-source-projects[bot]' ||
+       github.event.review.user.login == 'qodo-merge-pro[bot]' ||
+       github.event.review.user.login == 'greptile-apps[bot]' ||
        (github.event.review.state == 'approved' &&
         (github.event.review.user.login == 'sourcery-ai[bot]' ||
          github.event.review.user.login == 'coderabbitai[bot]')) ||
@@ -38,7 +42,7 @@ jobs:
         run: gh workflow run merge.yml --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pull_request="${PULL_REQUEST}"
 
   relay-devin-status:
-    if: github.event_name == 'status' && github.event.context == 'Devin Review' && github.event.state != 'pending'
+    if: github.event_name == 'status' && (github.event.context == 'Devin Review' || github.event.context == 'kai/review') && github.event.state != 'pending'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

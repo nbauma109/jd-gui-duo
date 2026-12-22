@@ -1,0 +1,11 @@
+{
+  "autoReview": [],
+  "shouldUpdateDescription": false,
+  "summarySection": {"included": false},
+  "sequenceDiagramSection": {"included": false},
+  "confidenceScoreSection": {"included": true},
+  "issuesTableSection": {"included": true},
+  "statusCommentsEnabled": false,
+  "hideFooter": false,
+  "autoApprove": {"enabled": false}
+}
