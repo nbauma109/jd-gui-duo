@@ -255,6 +255,45 @@ class DiffPanelTest {
 
 
 	@Test
+	void defaultSearchOptionShortcutsMatchTooltips() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			RSyntaxTextArea area = layoutPanel().get(0);
+			openSearch(area);
+			JTextField query = findField(area);
+			Map<org.jd.gui.util.KeyBindings.Binding, String> options = Map.of(
+				org.jd.gui.util.KeyBindings.Binding.FIND_REGEX, "Regular expression",
+				org.jd.gui.util.KeyBindings.Binding.FIND_MATCH_CASE, "Match case",
+				org.jd.gui.util.KeyBindings.Binding.FIND_WHOLE_WORD, "Match whole word",
+				org.jd.gui.util.KeyBindings.Binding.FIND_WRAP_AROUND, "Wrap around",
+				org.jd.gui.util.KeyBindings.Binding.FIND_HIGHLIGHT, "Highlight all");
+			options.forEach((binding, name) -> {
+				KeyStroke stroke = binding.getDefaultKeyStroke();
+				AbstractButton toggle = control(area, name);
+				assertTrue(toggle.getToolTipText().contains(org.jd.gui.util.KeyBindings.toDisplayText(stroke)));
+				boolean before = toggle.isSelected();
+				Object actionKey = query.getInputMap().get(stroke);
+				assertNotNull(actionKey);
+				query.getActionMap().get(actionKey).actionPerformed(new ActionEvent(query, 0, ""));
+				assertNotEquals(before, toggle.isSelected());
+			});
+		});
+	}
+
+	@Test
+	void publishedDifferencesAreImmutableEvenForMutableCustomResults() throws Exception {
+		List<Difference> mutable = new ArrayList<>(List.of(new Difference(0, 1, 0, 1)));
+		compare(() -> {
+			panel.setDiffAlgorithm((a, b) -> mutable);
+			panel.setLeftAndRight("old", JAVA, "a", "new", JAVA, "b");
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			mutable.clear();
+			assertEquals(1, panel.getDifferences().size());
+			assertThrows(UnsupportedOperationException.class, () -> panel.getDifferences().clear());
+		});
+	}
+
+	@Test
 	void supportsUIManagerKeyBindings() throws Exception {
 		compare(() -> panel.setLeftAndRight("alpha\nkeep\nbeta\n", JAVA, "a", "ALPHA\nkeep\ngamma\n", JAVA, "b"));
 		String[] keys = {

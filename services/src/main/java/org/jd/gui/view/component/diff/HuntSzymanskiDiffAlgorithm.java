@@ -30,6 +30,7 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
         int rightEnd = right.size();
         while (leftEnd > prefix && rightEnd > prefix
                 && left.get(leftEnd - 1).equals(right.get(rightEnd - 1))) {
+            checkCancelled();
             leftEnd--;
             rightEnd--;
         }

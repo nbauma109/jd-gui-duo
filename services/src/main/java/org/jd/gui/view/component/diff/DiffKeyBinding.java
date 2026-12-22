@@ -14,6 +14,7 @@ import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 
 import org.fife.ui.rtextarea.RTextAreaBase;
+import org.jd.gui.util.KeyBindings.Binding;
 
 
 /**
@@ -65,7 +66,14 @@ enum DiffKeyBinding {
 				return parsed;
 			}
 		}
-		return defaultStroke;
+		return switch (this) {
+			case REGEX -> Binding.FIND_REGEX.getDefaultKeyStroke();
+			case MATCH_CASE -> Binding.FIND_MATCH_CASE.getDefaultKeyStroke();
+			case WHOLE_WORD -> Binding.FIND_WHOLE_WORD.getDefaultKeyStroke();
+			case WRAP -> Binding.FIND_WRAP_AROUND.getDefaultKeyStroke();
+			case HIGHLIGHT_ALL -> Binding.FIND_HIGHLIGHT.getDefaultKeyStroke();
+			default -> defaultStroke;
+		};
 	}
 
 

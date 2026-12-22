@@ -7,6 +7,7 @@
 package org.jd.gui.view.component.diff;
 
 import java.util.ArrayList;
+import java.util.AbstractList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 
@@ -74,6 +75,32 @@ class DiffAlgorithmsTest {
         Thread.currentThread().interrupt();
         try {
             assertThrows(CancellationException.class, () -> alg.compare(single, single));
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void huntSzymanskiHonorsCancellationDuringSuffixTrimming() {
+        List<String> left = new AbstractList<>() {
+            @Override
+            public String get(int index) {
+                if (index == 3) {
+                    Thread.currentThread().interrupt();
+                } else if (index == 2) {
+                    throw new AssertionError("Continued scanning the suffix after cancellation");
+                }
+                return index == 0 ? "old" : "same";
+            }
+
+            @Override
+            public int size() {
+                return 4;
+            }
+        };
+        try {
+            assertThrows(CancellationException.class,
+                    () -> new HuntSzymanskiDiffAlgorithm().compare(left, List.of("new", "same", "same", "same")));
         } finally {
             Thread.interrupted();
         }
