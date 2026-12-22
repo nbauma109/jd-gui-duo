@@ -1,0 +1,15 @@
+# On-demand only: /qodo-review. Do not generate PR summaries.
+[github_app]
+pr_commands = []
+
+[pr_risk]
+enabled = false
+assess_every_push = false
+publish_comment = false
+publish_labels = false
+
+[qodo_describe_agent]
+publish_review_time_estimate_labels = false
+
+[review_agent_ux]
+use_images_and_animations = false
