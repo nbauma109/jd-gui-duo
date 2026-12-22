@@ -57,24 +57,28 @@ public final class PatienceDiffAlgorithm implements DiffAlgorithm {
             }
             if (lStart == lEnd || rStart == rEnd) {
                 changes.add(new Difference(lStart, lEnd, rStart, rEnd));
-                continue;
+            } else {
+                List<int[]> anchors = uniqueLisAnchors(left, lStart, lEnd, right, rStart, rEnd);
+                if (anchors.isEmpty()) {
+                    appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
+                } else {
+                    pushGaps(stack, anchors, lStart, lEnd, rStart, rEnd);
+                }
             }
-            List<int[]> anchors = uniqueLisAnchors(left, lStart, lEnd, right, rStart, rEnd);
-            if (anchors.isEmpty()) {
-                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
-                continue;
-            }
-            // Push gaps in reverse order so differences are emitted in forward order.
-            int[] last = anchors.get(anchors.size() - 1);
-            stack.push(new int[] {last[0] + 1, lEnd, last[1] + 1, rEnd});
-            for (int i = anchors.size() - 1; i > 0; i--) {
-                int[] prevAnchor = anchors.get(i - 1);
-                int[] anchor = anchors.get(i);
-                stack.push(new int[] {prevAnchor[0] + 1, anchor[0], prevAnchor[1] + 1, anchor[1]});
-            }
-            int[] first = anchors.get(0);
-            stack.push(new int[] {lStart, first[0], rStart, first[1]});
         }
+    }
+
+    private static void pushGaps(Deque<int[]> stack, List<int[]> anchors, int lStart, int lEnd, int rStart, int rEnd) {
+        // Push gaps in reverse order so differences are emitted in forward order.
+        int[] last = anchors.get(anchors.size() - 1);
+        stack.push(new int[] {last[0] + 1, lEnd, last[1] + 1, rEnd});
+        for (int i = anchors.size() - 1; i > 0; i--) {
+            int[] prevAnchor = anchors.get(i - 1);
+            int[] anchor = anchors.get(i);
+            stack.push(new int[] {prevAnchor[0] + 1, anchor[0], prevAnchor[1] + 1, anchor[1]});
+        }
+        int[] first = anchors.get(0);
+        stack.push(new int[] {lStart, first[0], rStart, first[1]});
     }
 
     private static List<int[]> uniqueLisAnchors(List<String> left, int lStart, int lEnd,

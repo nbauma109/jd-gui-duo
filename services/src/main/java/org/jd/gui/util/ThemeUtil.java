@@ -41,17 +41,20 @@ public class ThemeUtil {
     private ThemeUtil() {
     }
 
+    private static boolean isDarkMode(Map<String, String> preferences) {
+        return Boolean.parseBoolean(preferences.get("UIMainWindowPreferencesProvider.darkMode"));
+    }
+
+    private static String themeResource(Map<String, String> preferences) {
+        return isDarkMode(preferences) ? "rsyntaxtextarea/themes/dark.xml" : "rsyntaxtextarea/themes/eclipse.xml";
+    }
+
     public static RSyntaxTextArea applyTheme(API api, RSyntaxTextArea rSyntaxTextArea) {
         return applyTheme(api.getPreferences(), rSyntaxTextArea);
     }
 
     public static RSyntaxTextArea applyTheme(Map<String, String> preferences, RSyntaxTextArea rSyntaxTextArea) {
-        String themeResource;
-        if (Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"))) {
-            themeResource = "rsyntaxtextarea/themes/dark.xml";
-        } else {
-            themeResource = "rsyntaxtextarea/themes/eclipse.xml";
-        }
+        String themeResource = themeResource(preferences);
         try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
             Theme theme = Theme.load(resourceAsStream);
             theme.apply(rSyntaxTextArea);
@@ -77,9 +80,7 @@ public class ThemeUtil {
     }
 
     public static DiffPanel applyTheme(Map<String, String> preferences, DiffPanel diffPanel) {
-        String themeResource = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"))
-            ? "rsyntaxtextarea/themes/dark.xml"
-            : "rsyntaxtextarea/themes/eclipse.xml";
+        String themeResource = themeResource(preferences);
         try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
             if (resourceAsStream != null) {
                 Theme theme = Theme.load(resourceAsStream);
@@ -123,7 +124,7 @@ public class ThemeUtil {
     }
 
     private static void applyDiffColors(Map<String, String> preferences, DiffPanel diffPanel) {
-        boolean darkMode = Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"));
+        boolean darkMode = isDarkMode(preferences);
         Color added = darkMode
             ? decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_DARK_COLOR), null)
             : decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_COLOR), null);

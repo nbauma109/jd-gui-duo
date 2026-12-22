@@ -98,9 +98,10 @@ class DiffAlgorithmsTest {
                 return 4;
             }
         };
+        DiffAlgorithm algorithm = new HuntSzymanskiDiffAlgorithm();
+        List<String> right = List.of("new", "same", "same", "same");
         try {
-            assertThrows(CancellationException.class,
-                    () -> new HuntSzymanskiDiffAlgorithm().compare(left, List.of("new", "same", "same", "same")));
+            assertThrows(CancellationException.class, () -> algorithm.compare(left, right));
         } finally {
             Thread.interrupted();
         }

@@ -56,20 +56,16 @@ public final class HistogramDiffAlgorithm implements DiffAlgorithm {
             }
             if (lStart == lEnd || rStart == rEnd) {
                 changes.add(new Difference(lStart, lEnd, rStart, rEnd));
-                continue;
+            } else {
+                work += (long) (lEnd - lStart) + (rEnd - rStart);
+                Region best = work > maxWork ? null : findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
+                if (best == null) {
+                    appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
+                } else {
+                    stack.push(new Region(best.lEnd, lEnd, best.rEnd, rEnd));
+                    stack.push(new Region(lStart, best.lStart, rStart, best.rStart));
+                }
             }
-            work += (long) (lEnd - lStart) + (rEnd - rStart);
-            if (work > maxWork) {
-                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
-                continue;
-            }
-            Region best = findBestRegion(left, lStart, lEnd, right, rStart, rEnd);
-            if (best == null) {
-                appendFallback(left, lStart, lEnd, right, rStart, rEnd, changes);
-                continue;
-            }
-            stack.push(new Region(best.lEnd, lEnd, best.rEnd, rEnd));
-            stack.push(new Region(lStart, best.lStart, rStart, best.rStart));
         }
     }
 

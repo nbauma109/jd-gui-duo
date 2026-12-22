@@ -288,8 +288,9 @@ class DiffPanelTest {
 		});
 		SwingUtilities.invokeAndWait(() -> {
 			mutable.clear();
-			assertEquals(1, panel.getDifferences().size());
-			assertThrows(UnsupportedOperationException.class, () -> panel.getDifferences().clear());
+			List<Difference> published = panel.getDifferences();
+			assertEquals(1, published.size());
+			assertThrows(UnsupportedOperationException.class, published::clear);
 		});
 	}
 
