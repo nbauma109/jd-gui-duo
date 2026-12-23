@@ -15,16 +15,20 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGr
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphLoopReducer;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphReducer;
+import org.jd.gui.view.component.cfg.CfgGraph.Edge;
 import org.jd.gui.view.component.cfg.CfgGraph.Node;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.awt.Dimension;
+import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.geom.CubicCurve2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -33,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import javax.imageio.ImageIO;
 import javax.swing.JViewport;
@@ -178,6 +183,51 @@ class CfgPanelTest {
 
     private static List<Node> nested(CfgPanel panel) {
         return boxes(panel.getGraph().roots).stream().filter(node -> node.parent != null).toList();
+    }
+
+    private static MouseEvent move(CfgPanel panel, int id, Point to) {
+        MouseEvent event = new MouseEvent(panel, id, 0, 0, to.x, to.y, 0, false);
+        panel.dispatchEvent(event);
+        return event;
+    }
+
+    private static boolean isHighlighted(CfgPanel panel) {
+        Dimension size = panel.getPreferredSize();
+        panel.setSize(size);
+        BufferedImage image = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        panel.paint(g);
+        g.dispose();
+        return Arrays.stream(image.getRGB(0, 0, size.width, size.height, null, 0, size.width))
+                .anyMatch(rgb -> rgb == CfgPanel.HIGHLIGHT.getRGB());
+    }
+
+    @Test
+    void aCatchArrowUnderTheMouseIsHighlightedAndNamesItsExceptions() {
+        CfgPanel panel = new CfgPanel(graphOf("all"));
+        Edge catchEdge = panel.getGraph().edges.stream().filter(edge -> !edge.caught().isEmpty()).findFirst().orElseThrow();
+        assertThat(catchEdge.label()).isEqualTo("catch");
+        List<Node> ends = List.of(catchEdge.from(), catchEdge.to());
+        Rectangle label = panel.labelAreas().get(ends);
+        Point onLabel = new Point((int) label.getCenterX(), (int) label.getCenterY());
+        assertThat(isHighlighted(panel)).isFalse();
+
+        MouseEvent event = move(panel, MouseEvent.MOUSE_MOVED, onLabel);
+
+        assertThat(panel.getToolTipText(event))
+                .contains("java.lang.IllegalStateException", "java.lang.IllegalArgumentException");
+        assertThat(isHighlighted(panel)).isTrue();
+
+        move(panel, MouseEvent.MOUSE_EXITED, onLabel);
+        assertThat(isHighlighted(panel)).isFalse();
+
+        CubicCurve2D route = panel.routes().get(ends);
+        assertThat(IntStream.range(1, 20)
+                .mapToObj(i -> CfgRouter.pointAt(route, i / 20.0))
+                .map(point -> new Point((int) point.getX(), (int) point.getY()))
+                .map(panel::catchArrowAt))
+                .contains(ends);
+        assertThat(panel.getToolTipText(move(panel, MouseEvent.MOUSE_MOVED, new Point(1, 1)))).isNull();
     }
 
     private static void wheel(CfgPanel panel, int modifiers, int rotation) {

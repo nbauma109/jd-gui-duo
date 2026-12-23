@@ -48,7 +48,12 @@ final class CfgGraph {
         }
     }
 
-    record Edge(Node from, Node to, String label) {
+    /** An arrow; a catch arrow also tells which exceptions it catches. */
+    record Edge(Node from, Node to, String label, List<String> caught) {
+
+        Edge(Node from, Node to, String label) {
+            this(from, to, label, List.of());
+        }
     }
 
     /** A block and the loop which holds it, null outside of loops. */
@@ -297,18 +302,19 @@ final class CfgGraph {
     }
 
     private void addHandlerEdge(Node from, ExceptionHandler handler) {
-        StringBuilder label = new StringBuilder();
-        if (handler.getInternalThrowableName() == null) {
-            label.append("finally");
-        } else {
-            label.append("catch ").append(handler.getInternalThrowableName());
+        String label = "finally";
+        List<String> caught = new ArrayList<>();
+        if (handler.getInternalThrowableName() != null) {
+            label = "catch";
+            caught.add(handler.getInternalThrowableName());
             if (handler.getOtherInternalThrowableNames() != null) {
-                handler.getOtherInternalThrowableNames().forEach(name -> label.append("\ncatch ").append(name));
+                caught.addAll(handler.getOtherInternalThrowableNames());
             }
+            caught.replaceAll(name -> name.replace('/', '.'));
         }
         Node to = resolve(handler.getBasicBlock(), from.parent);
         if (to != null) {
-            edges.add(new Edge(from, to, label.toString()));
+            edges.add(new Edge(from, to, label, caught));
         }
     }
 

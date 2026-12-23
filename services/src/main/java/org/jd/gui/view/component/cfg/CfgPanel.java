@@ -12,6 +12,7 @@ import org.jd.gui.view.component.cfg.CfgGraph.Edge;
 import org.jd.gui.view.component.cfg.CfgGraph.Node;
 import org.jd.gui.view.component.cfg.CfgGraph.Style;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -32,16 +33,21 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import javax.swing.JPanel;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
 
 /**
  * The boxes of a control flow graph, which can be dragged with the mouse. The arrows follow them. Dragging the
- * background scrolls, and the mouse wheel zooms while Ctrl (or Cmd) is down.
+ * background scrolls, and the mouse wheel zooms while Ctrl (or Cmd) is down. A catch arrow under the mouse is
+ * highlighted, and a tooltip tells which exceptions it catches.
  */
 public class CfgPanel extends JPanel {
 
@@ -50,6 +56,7 @@ public class CfgPanel extends JPanel {
     private static final Color BACKGROUND = new Color(0x2B2B2B);
     private static final Color ARROW = new Color(0x999999);
     private static final Color ARROW_TEXT = new Color(0xAAAAAA);
+    static final Color HIGHLIGHT = new Color(0x4FC3F7);
     private static final Color GROUP_FILL = new Color(255, 255, 255, 18);
 
     private static final Font TITLE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
@@ -59,6 +66,8 @@ public class CfgPanel extends JPanel {
     private static final int INSET = 8;
     private static final int MARKER_SIZE = 20;
     private static final int TWO_WAY_SHIFT = 8;
+    /** How wide the area around an arrow is where the mouse is over it. */
+    private static final float HOVER_WIDTH = 10;
     private static final double MIN_ZOOM = 0.2;
     private static final double MAX_ZOOM = 3;
 
@@ -66,6 +75,10 @@ public class CfgPanel extends JPanel {
     private double zoom = 1;
     /** The boxes and labels of the arrows, by source and target; several arrows between two boxes are drawn as one. */
     private final transient Map<List<Node>, String> arrows = new LinkedHashMap<>();
+    /** The exceptions caught by each catch arrow. */
+    private final transient Map<List<Node>, Set<String>> caught = new LinkedHashMap<>();
+    /** The catch arrow under the mouse, or null. */
+    private transient List<Node> hovered;
     /** The way of each arrow between two boxes, until a box moves. */
     private transient Map<List<Node>, CubicCurve2D> routes;
     /** The area of each arrow label, until a box moves. */
@@ -74,7 +87,11 @@ public class CfgPanel extends JPanel {
     public CfgPanel(ControlFlowGraph cfg) {
         graph = CfgGraph.of(cfg);
         for (Edge edge : graph.edges) {
-            arrows.merge(List.of(edge.from(), edge.to()), edge.label(), (first, second) -> first + "\n" + second);
+            List<Node> ends = List.of(edge.from(), edge.to());
+            arrows.merge(ends, edge.label(), CfgPanel::merge);
+            if (!edge.caught().isEmpty()) {
+                caught.computeIfAbsent(ends, key -> new LinkedHashSet<>()).addAll(edge.caught());
+            }
         }
         new CfgLayout(graph, this::size).apply();
         setBackground(BACKGROUND);
@@ -82,6 +99,12 @@ public class CfgPanel extends JPanel {
         addMouseListener(handler);
         addMouseMotionListener(handler);
         addMouseWheelListener(handler);
+        ToolTipManager.sharedInstance().registerComponent(this);
+    }
+
+    /** The label of two arrows drawn as one, without repeating a line. */
+    private static String merge(String first, String second) {
+        return Arrays.asList(first.split("\n")).contains(second) ? first : first + "\n" + second;
     }
 
     CfgGraph getGraph() {
@@ -239,9 +262,15 @@ public class CfgPanel extends JPanel {
             Map<List<Node>, CubicCurve2D> ways = routes();
             // loops first, then the arrows, so that the arrows are drawn above the loops and below the other boxes
             nodes.stream().filter(node -> !node.children.isEmpty()).forEach(node -> paintNode(g2, node));
-            arrows.keySet().forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
+            // the highlighted arrow last, above the other arrows
+            arrows.keySet().stream().filter(ends -> !ends.equals(hovered)).forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
+            if (hovered != null) {
+                g2.setStroke(new BasicStroke(2.5f));
+                paintArrow(g2, HIGHLIGHT, hovered.get(0), ways.get(hovered));
+                g2.setStroke(new BasicStroke());
+            }
             nodes.stream().filter(node -> node.children.isEmpty()).forEach(node -> paintNode(g2, node));
-            labelAreas().forEach((ends, area) -> paintLabel(g2, area, arrows.get(ends)));
+            labelAreas().forEach((ends, area) -> paintLabel(g2, ends.equals(hovered) ? HIGHLIGHT : ARROW_TEXT, area, arrows.get(ends)));
         } finally {
             g2.dispose();
         }
@@ -301,7 +330,11 @@ public class CfgPanel extends JPanel {
 
     /** A missing route is the one of an arrow from a box to itself. */
     private static void paintArrow(Graphics2D g, Node from, CubicCurve2D route) {
-        g.setColor(ARROW);
+        paintArrow(g, ARROW, from, route);
+    }
+
+    private static void paintArrow(Graphics2D g, Color color, Node from, CubicCurve2D route) {
+        g.setColor(color);
         double angle;
         double x;
         double y;
@@ -328,9 +361,9 @@ public class CfgPanel extends JPanel {
         g.fill(head);
     }
 
-    private static void paintLabel(Graphics2D g, Rectangle area, String label) {
+    private static void paintLabel(Graphics2D g, Color color, Rectangle area, String label) {
         g.setFont(LABEL_FONT);
-        g.setColor(ARROW_TEXT);
+        g.setColor(color);
         FontMetrics metrics = g.getFontMetrics();
         int y = area.y + metrics.getAscent();
         for (String line : label.split("\n")) {
@@ -350,14 +383,59 @@ public class CfgPanel extends JPanel {
         return null;
     }
 
+    /** The catch arrow whose label or line is at a point of the graph, or null; a box hides the arrows below it. */
+    List<Node> catchArrowAt(Point point) {
+        for (List<Node> ends : caught.keySet()) {
+            Rectangle label = labelAreas().get(ends);
+            if (label != null && label.contains(point)) {
+                return ends;
+            }
+        }
+        Node node = nodeAt(point);
+        if (node != null && node.children.isEmpty()) {
+            return null;
+        }
+        BasicStroke stroke = new BasicStroke(HOVER_WIDTH);
+        for (List<Node> ends : caught.keySet()) {
+            CubicCurve2D route = routes().get(ends);
+            if (route != null && stroke.createStrokedShape(route).contains(point)) {
+                return ends;
+            }
+        }
+        return null;
+    }
+
+    private Point toGraph(MouseEvent e) {
+        return new Point((int) (e.getX() / zoom), (int) (e.getY() / zoom));
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent e) {
+        List<Node> ends = catchArrowAt(toGraph(e));
+        return ends == null ? null : "<html>" + String.join("<br>", caught.get(ends)) + "</html>";
+    }
+
+    private void hover(List<Node> ends) {
+        if (!Objects.equals(ends, hovered)) {
+            hovered = ends;
+            repaint();
+        }
+    }
+
     private final class MouseHandler extends MouseAdapter {
 
         private Node dragged;
         /** Where the box was grabbed, relative to its corner; where the background was grabbed otherwise. */
         private Point grab;
 
-        private Point toGraph(MouseEvent e) {
-            return new Point((int) (e.getX() / zoom), (int) (e.getY() / zoom));
+        @Override
+        public void mouseMoved(MouseEvent e) {
+            hover(catchArrowAt(toGraph(e)));
+        }
+
+        @Override
+        public void mouseExited(MouseEvent e) {
+            hover(null);
         }
 
         @Override
