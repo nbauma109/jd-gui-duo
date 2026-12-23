@@ -12,9 +12,7 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.ErrorStrip;
 import org.fife.ui.rtextarea.DocumentRange;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeWriter;
-import org.jd.core.v1.parser.ParseException;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
-import org.jd.core.v1.util.ParserRealigner;
 import org.jd.gui.api.API;
 import org.jd.gui.api.feature.BreakpointCapablePage;
 import org.jd.gui.api.model.Container;
@@ -26,6 +24,7 @@ import org.jd.gui.util.parser.jdt.core.manipulation.RemoveUnnecessaryCasts;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer.Finding;
 import org.jd.gui.util.parser.spotbugs.SpotBugsParser;
+import org.jd.gui.util.parser.spotbugs.SpotBugsLineMapping;
 import org.jd.gui.util.parser.spotbugs.SpotBugsErrorStrip;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -35,13 +34,6 @@ import org.objectweb.asm.Type;
 
 import com.heliosdecompiler.transformerapi.StandardTransformers;
 import com.heliosdecompiler.transformerapi.common.Loader;
-import com.heliosdecompiler.transformerapi.decompilers.Decompiler;
-import com.heliosdecompiler.transformerapi.decompilers.cfr.CFRSettings;
-import com.heliosdecompiler.transformerapi.decompilers.fernflower.FernflowerSettings;
-import com.heliosdecompiler.transformerapi.decompilers.jadx.MapJadxArgs;
-import com.heliosdecompiler.transformerapi.decompilers.jd.JDSettings;
-import com.heliosdecompiler.transformerapi.decompilers.procyon.MapDecompilerSettings;
-import com.heliosdecompiler.transformerapi.decompilers.vineflower.VineflowerSettings;
 
 import java.awt.Color;
 import java.io.IOException;
@@ -64,14 +56,10 @@ import javax.swing.text.DefaultCaret;
 
 import org.eclipse.jdt.core.JavaCore;
 
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_CFR;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_FERNFLOWER;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JADX;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V0;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_PROCYON;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_VINEFLOWER;
+import static org.jd.gui.util.decompiler.DisplayDecompilation.decompileForDisplay;
+import static org.jd.gui.util.decompiler.DisplayDecompilation.isParserRealignmentRequired;
 import static jd.core.preferences.Preferences.DISPLAY_DEFAULT_CONSTRUCTOR;
 import static jd.core.preferences.Preferences.ESCAPE_UNICODE_CHARACTERS;
 import static jd.core.preferences.Preferences.OMIT_THIS_PREFIX;
@@ -243,7 +231,9 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             String engineName = preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1);
             Loader apiLoader = LoaderUtils.createLoader(preferences, loader, entry);
             boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
-            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, preferences, engineName, realignmentLineNumbers);
+            Map<String, String> displayPreferences = spotBugsEnabled
+                    ? SpotBugsLineMapping.preferences(preferences, engineName) : preferences;
+            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, displayPreferences, engineName, realignmentLineNumbers);
             if (decompilationResult.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
                 /*
                  * Sometimes JD-Core v0 decompiles with success where JD-Core v1 fails.
@@ -275,6 +265,16 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         setLineNumber(textAreaLineNumber, sourceLineNumber);
                     }
                 }
+                // Do not mistake the debugger's fallback identity mapping for bytecode metadata.
+                spotBugsLineNumbers.clear();
+                if (spotBugsEnabled && !parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    try {
+                        spotBugsLineNumbers.putAll(SpotBugsLineMapping.forDisplay(apiLoader, entryInternalName,
+                                displayPreferences, engineName, decompilationResult));
+                    } catch (IOException | IllegalAccessException | InvocationTargetException e) {
+                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs line mapping failed", e);
+                    }
+                }
                 if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
                     /*
                      * if hyperlinks are empty, it means the links are not supported by the decompiler, so the JAVA parser is called to
@@ -286,6 +286,10 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
                     }
                     parseAndSetText(decompilationResult.getDecompiledOutput());
+                    if (spotBugsEnabled && parserRealignmentRequired && !removeUnnecessaryCasts) {
+                        spotBugsLineNumbers.clear();
+                        spotBugsLineNumbers.putAll(SpotBugsLineMapping.realignedLines(decompilationResult.getDecompiledOutput()));
+                    }
                 } else {
                     setText(decompilationResult.getDecompiledOutput());
                 }
@@ -297,42 +301,6 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         } finally {
             maximumLineNumber = getMaximumSourceLineNumber();
         }
-    }
-
-    private static boolean isParserRealignmentRequired(String engineName, boolean realignmentLineNumbers) {
-        Decompiler<?> decompiler = StandardTransformers.Decompilers.valueOf(engineName);
-        return realignmentLineNumbers && !decompiler.supportsRealignment();
-    }
-
-    private static DecompilationResult decompileForDisplay(Loader apiLoader, String entryInternalName, Map<String, String> preferences,
-            String engineName, boolean realignmentLineNumbers) throws IOException, IllegalAccessException, InvocationTargetException, ParseException {
-        boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
-        Map<String, String> decompilePreferences = parserRealignmentRequired ? withLineNumberSettings(preferences, engineName) : preferences;
-        DecompilationResult result = StandardTransformers.decompile(apiLoader, entryInternalName, decompilePreferences, engineName);
-
-        if (parserRealignmentRequired && !result.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
-            result.setDecompiledOutput(new ParserRealigner().realign(result.getDecompiledOutput()));
-        }
-
-        return result;
-    }
-
-    private static Map<String, String> withLineNumberSettings(Map<String, String> preferences, String engineName) {
-        Map<String, String> result = new HashMap<>(preferences);
-        result.putAll(lineNumbersFor(engineName));
-        return result;
-    }
-
-    private static Map<String, String> lineNumbersFor(String engineName) {
-        return switch (engineName) {
-            case ENGINE_JD_CORE_V0, ENGINE_JD_CORE_V1, ENGINE_JD_CORE -> JDSettings.lineNumbers();
-            case ENGINE_CFR -> CFRSettings.lineNumbers();
-            case ENGINE_PROCYON -> MapDecompilerSettings.lineNumbers();
-            case ENGINE_FERNFLOWER -> FernflowerSettings.lineNumbers();
-            case ENGINE_VINEFLOWER -> VineflowerSettings.lineNumbers();
-            case ENGINE_JADX -> MapJadxArgs.lineNumbers();
-            default -> Map.of();
-        };
     }
 
     @Override
@@ -511,7 +479,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
 
         int decompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
         int parserPreferencesHash = computePreferencesHash(preferences, PARSER_RELEVANT_PREFERENCES);
-        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash;
+        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash || spotBugsChanged;
         boolean parserRefreshRequired = parserPreferencesHash != lastParserPreferencesHash;
 
         if (decompileRequired) {
