@@ -764,6 +764,29 @@ class DiffPanelTest {
 
 
 	@Test
+	void trimsReflowedTrailingGroupsAdjacentToRealDiff() throws Exception {
+		String before = "old\nhead;\ntail;";
+		String after = "new\nhead; tail;";
+		for (boolean reversed : List.of(false, true)) {
+			compare(() -> {
+				panel.setDiffAlgorithm((a, b) -> List.of(new Difference(0, a.size(), 0, b.size())));
+				panel.setLeftAndRight(reversed ? after : before, JAVA, "Original",
+					reversed ? before : after, JAVA, "Revised");
+			});
+			SwingUtilities.invokeAndWait(() -> {
+				assertNull(panel.getFailure());
+				assertEquals(1, panel.getDifferences().size());
+				Difference d = panel.getDifferences().get(0);
+				assertEquals(0, d.getLeftStart());
+				assertEquals(1, d.getLeftEnd());
+				assertEquals(0, d.getRightStart());
+				assertEquals(1, d.getRightEnd());
+			});
+		}
+	}
+
+
+	@Test
 	void ignoringSpacesPreservesLineBreaks() throws Exception {
 		compare(() -> panel.setLeftAndRight("  a b ", JAVA, "Original", "ab", JAVA, "Revised"));
 		SwingUtilities.invokeAndWait(() -> {
@@ -978,7 +1001,7 @@ class DiffPanelTest {
 				started.countDown();
 				try {
 					new java.util.concurrent.CountDownLatch(1).await();
-				} catch (InterruptedException e) {
+				} catch (InterruptedException _) {
 					interrupted.countDown();
 					Thread.currentThread().interrupt();
 				}

@@ -49,6 +49,7 @@ import java.util.function.Consumer;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
+import javax.swing.WindowConstants;
 
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 import static javax.swing.JOptionPane.QUESTION_MESSAGE;
@@ -112,7 +113,7 @@ public class SelectLocationController {
         String message = "Compare class " + className + " in files " + fileNameLeft + " and " + fileNameRight + "?";
         if (entries.size() == 2 && JOptionPane.showConfirmDialog(null, message, "Compare JAVA source files ?", YES_NO_OPTION, QUESTION_MESSAGE, icon) == YES_OPTION) {
             JFrame diffFrame = new JFrame("Comparison view for class " + className);
-            diffFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+            diffFrame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             ImageUtil.addJDIconsToFrame(diffFrame);
             DiffPanel diffPanel = new DiffPanel();
             ThemeUtil.applyTheme(api.getPreferences(), diffPanel);

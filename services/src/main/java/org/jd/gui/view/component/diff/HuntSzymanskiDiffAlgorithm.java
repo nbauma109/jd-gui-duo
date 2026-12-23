@@ -43,10 +43,12 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
         if (prefix == leftEnd || prefix == rightEnd) {
             return List.of(new Difference(prefix, leftEnd, prefix, rightEnd));
         }
-        List<int[]> matches = computeLcs(left, right, prefix, leftEnd, rightEnd);
-        return matches == null
-                ? new MyersDiffAlgorithm().compare(left, right)
-                : buildDifferences(matches, prefix, leftEnd, rightEnd);
+        Map<String, List<Integer>> positions = indexDescending(right, prefix, rightEnd);
+        if (exceedsMatchBudget(left, prefix, leftEnd, positions)) {
+            return new MyersDiffAlgorithm().compare(left, right);
+        }
+        List<int[]> matches = computeLcs(left, prefix, leftEnd, rightEnd, positions);
+        return buildDifferences(matches, prefix, leftEnd, rightEnd);
     }
 
     private static int commonPrefix(List<String> left, List<String> right) {
@@ -59,9 +61,8 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
         return i;
     }
 
-    private static List<int[]> computeLcs(List<String> left, List<String> right,
-            int start, int leftEnd, int rightEnd) {
-        Map<String, List<Integer>> positions = indexDescending(right, start, rightEnd);
+    private static boolean exceedsMatchBudget(List<String> left, int start, int leftEnd,
+            Map<String, List<Integer>> positions) {
         long pairs = 0;
         for (int i = start; i < leftEnd; i++) {
             checkCancelled();
@@ -69,10 +70,15 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
             if (rhs != null) {
                 pairs += rhs.size();
                 if (pairs > MAX_MATCH_PAIRS) {
-                    return null;
+                    return true;
                 }
             }
         }
+        return false;
+    }
+
+    private static List<int[]> computeLcs(List<String> left, int start, int leftEnd, int rightEnd,
+            Map<String, List<Integer>> positions) {
         int n = leftEnd - start;
         int m = rightEnd - start;
         int[] thresholds = new int[Math.min(n, m) + 1];

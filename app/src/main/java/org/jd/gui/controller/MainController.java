@@ -133,6 +133,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import javax.swing.TransferHandler;
 import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.filechooser.FileSystemView;
 
@@ -400,7 +401,7 @@ public class MainController implements API {
 	                DecompilationResult resultV1 = StandardTransformers.decompile(apiLoader, entryInternalName, preferences, ENGINE_JD_CORE_V1);
 	                String entryPath = entry.getPath();
 					JFrame diffFrame = new JFrame("Comparison view for class " + entryPath);
-					diffFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+					diffFrame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 	                ImageUtil.addJDIconsToFrame(diffFrame);
 	                DiffPanel diffPanel = new DiffPanel();
                     ThemeUtil.applyTheme(getPreferences(), diffPanel);

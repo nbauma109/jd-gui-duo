@@ -62,6 +62,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.TransferHandler;
+import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
 import javax.swing.table.TableCellRenderer;
@@ -198,7 +199,7 @@ public class CompareWindow {
                         String fileName = (String) tableModel.getValueAt(modelRow, modelCol);
                         try {
                             JFrame diffFrame = new JFrame("Comparison view for class " + fileName);
-                            diffFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+                            diffFrame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                             ImageUtil.addJDIconsToFrame(diffFrame);
                             DiffPanel diffPanel = new DiffPanel();
                             ThemeUtil.applyTheme(api.getPreferences(), diffPanel);

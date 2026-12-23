@@ -53,6 +53,7 @@ import org.fife.ui.rtextarea.RTextScrollPane;
 public class DiffPanel extends JPanel {
 
 	private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
+	private static final String COMPARING_PROPERTY = "comparing";
 	private static final Color INSERTED_LIGHT = new Color(229, 242, 229);
 	private static final Color DELETED_LIGHT = new Color(255, 229, 229);
 	private static final Color CHANGED_LIGHT = new Color(229, 242, 255);
@@ -419,7 +420,7 @@ public class DiffPanel extends JPanel {
 			worker = null;
 			old.cancel(true);
 			status.setText("Comparison cancelled");
-			firePropertyChange("comparing", true, false);
+			firePropertyChange(COMPARING_PROPERTY, true, false);
 		}
 	}
 
@@ -463,7 +464,7 @@ public class DiffPanel extends JPanel {
 		status.setText("Comparing…");
 		worker = createWorker(a, b, ignore, strategy, alignXml);
 		worker.execute();
-		firePropertyChange("comparing", pending, true);
+		firePropertyChange(COMPARING_PROPERTY, pending, true);
 	}
 
 
@@ -519,7 +520,7 @@ public class DiffPanel extends JPanel {
 		else if (differences.isEmpty()) {
 			sync(lastScrolled, lastScrolled == left ? right : left);
 		}
-		firePropertyChange("comparing", true, false);
+		firePropertyChange(COMPARING_PROPERTY, true, false);
 	}
 
 
@@ -599,7 +600,7 @@ public class DiffPanel extends JPanel {
 		Difference merged = new Difference(first.getLeftStart(), second.getLeftEnd(),
 			first.getRightStart(), second.getRightEnd());
 		Difference trimmed = trimWhitespaceEdges(original, revised, merged);
-		return trimmed != merged ? merged : null;
+		return trimmed == merged ? null : merged;
 	}
 
 
@@ -629,43 +630,24 @@ public class DiffPanel extends JPanel {
 
 
 	private static Difference trimWhitespaceEdges(List<String> original, List<String> revised, Difference d) {
-		int ls = d.getLeftStart();
 		int le = d.getLeftEnd();
-		int rs = d.getRightStart();
 		int re = d.getRightEnd();
 
-		// Trim matching leading line groups across line breaks.
-		while (ls < le && rs < re) {
-			int[] trimmedStart = matchLeadingLineGroup(original, ls, le, revised, rs, re);
-			if (trimmedStart == null) {
-				break;
-			}
-			ls = trimmedStart[0];
-			rs = trimmedStart[1];
-		}
-		// Trim matching trailing line groups across line breaks.
-		while (ls < le && rs < re) {
-			int[] prev = matchTrailingLineGroup(original, ls, le, revised, rs, re);
-			if (prev == null) {
-				break;
-			}
-			le = prev[0];
-			re = prev[1];
-		}
+		int[] start = trimLeadingGroups(original, d.getLeftStart(), le, revised, d.getRightStart(), re);
+		int ls = start[0];
+		int rs = start[1];
+		int[] end = trimTrailingGroups(original, ls, le, revised, rs, re);
+		le = end[0];
+		re = end[1];
+
 		// Trim blank lines left at the edges of a replacement hunk.
 		if (ls < le && rs < re) {
-			while (ls < le && original.get(ls).isEmpty()) {
-				ls++;
-			}
-			while (rs < re && revised.get(rs).isEmpty()) {
-				rs++;
-			}
-			while (ls < le && original.get(le - 1).isEmpty()) {
-				le--;
-			}
-			while (rs < re && revised.get(re - 1).isEmpty()) {
-				re--;
-			}
+			int[] leftRange = trimBlankEdges(original, ls, le);
+			int[] rightRange = trimBlankEdges(revised, rs, re);
+			ls = leftRange[0];
+			le = leftRange[1];
+			rs = rightRange[0];
+			re = rightRange[1];
 		}
 		if (ls == le && rs == re) {
 			return null;
@@ -674,6 +656,45 @@ public class DiffPanel extends JPanel {
 			return d;
 		}
 		return new Difference(ls, le, rs, re);
+	}
+
+
+	private static int[] trimLeadingGroups(List<String> original, int ls, int le,
+			List<String> revised, int rs, int re) {
+		while (ls < le && rs < re) {
+			int[] next = matchLeadingLineGroup(original, ls, le, revised, rs, re);
+			if (next.length == 0) {
+				break;
+			}
+			ls = next[0];
+			rs = next[1];
+		}
+		return new int[] {ls, rs};
+	}
+
+
+	private static int[] trimTrailingGroups(List<String> original, int ls, int le,
+			List<String> revised, int rs, int re) {
+		while (ls < le && rs < re) {
+			int[] prev = matchTrailingLineGroup(original, ls, le, revised, rs, re);
+			if (prev.length == 0) {
+				break;
+			}
+			le = prev[0];
+			re = prev[1];
+		}
+		return new int[] {le, re};
+	}
+
+
+	private static int[] trimBlankEdges(List<String> lines, int start, int end) {
+		while (start < end && lines.get(start).isEmpty()) {
+			start++;
+		}
+		while (start < end && lines.get(end - 1).isEmpty()) {
+			end--;
+		}
+		return new int[] {start, end};
 	}
 
 
@@ -689,7 +710,7 @@ public class DiffPanel extends JPanel {
 				return new int[] {i, j};
 			}
 			if (cmp == Integer.MAX_VALUE) {
-				return null;
+				return new int[0];
 			}
 			if (cmp < 0 && i < le) {
 				leftBuf.append(original.get(i++));
@@ -698,7 +719,7 @@ public class DiffPanel extends JPanel {
 				rightBuf.append(revised.get(j++));
 			}
 			else {
-				return null;
+				return new int[0];
 			}
 		}
 	}
@@ -706,24 +727,38 @@ public class DiffPanel extends JPanel {
 
 	private static int[] matchTrailingLineGroup(List<String> original, int ls, int le,
 			List<String> revised, int rs, int re) {
-		String leftAcc = original.get(le - 1);
-		String rightAcc = revised.get(re - 1);
+		StringBuilder leftAcc = new StringBuilder(original.get(le - 1));
+		StringBuilder rightAcc = new StringBuilder(revised.get(re - 1));
 		int i = le - 1;
 		int j = re - 1;
 		while (true) {
-			if (leftAcc.equals(rightAcc)) {
+			if (leftAcc.compareTo(rightAcc) == 0) {
 				return new int[] {i, j};
 			}
-			if (leftAcc.length() < rightAcc.length() && rightAcc.endsWith(leftAcc) && i > ls) {
-				leftAcc = original.get(--i) + leftAcc;
+			if (leftAcc.length() < rightAcc.length() && endsWith(rightAcc, leftAcc) && i > ls) {
+				leftAcc.insert(0, original.get(--i));
 			}
-			else if (rightAcc.length() < leftAcc.length() && leftAcc.endsWith(rightAcc) && j > rs) {
-				rightAcc = revised.get(--j) + rightAcc;
+			else if (rightAcc.length() < leftAcc.length() && endsWith(leftAcc, rightAcc) && j > rs) {
+				rightAcc.insert(0, revised.get(--j));
 			}
 			else {
-				return null;
+				return new int[0];
 			}
 		}
+	}
+
+
+	private static boolean endsWith(CharSequence text, CharSequence suffix) {
+		int offset = text.length() - suffix.length();
+		if (offset < 0) {
+			return false;
+		}
+		for (int k = 0; k < suffix.length(); k++) {
+			if (text.charAt(offset + k) != suffix.charAt(k)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 
