@@ -28,9 +28,9 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.CubicCurve2D;
 import java.awt.geom.Path2D;
-import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +68,8 @@ public class CfgPanel extends JPanel {
     private final transient Map<List<Node>, String> arrows = new LinkedHashMap<>();
     /** The way of each arrow between two boxes, until a box moves. */
     private transient Map<List<Node>, CubicCurve2D> routes;
+    /** The area of each arrow label, until a box moves. */
+    private transient Map<List<Node>, Rectangle> labelAreas;
 
     public CfgPanel(ControlFlowGraph cfg) {
         graph = CfgGraph.of(cfg);
@@ -152,6 +154,49 @@ public class CfgPanel extends JPanel {
         return routes;
     }
 
+    /** Where each label is written, clear of the boxes and of the other labels. */
+    Map<List<Node>, Rectangle> labelAreas() {
+        if (labelAreas == null) {
+            Map<List<Node>, CubicCurve2D> ways = routes();
+            List<Node> nodes = nodes();
+            List<Rectangle> boxes = new ArrayList<>();
+            List<Rectangle> loops = new ArrayList<>();
+            for (Node node : nodes) {
+                if (node.children.isEmpty()) {
+                    boxes.add(node.bounds);
+                } else {
+                    boxes.add(new Rectangle(node.bounds.x, node.bounds.y, node.bounds.width, size(node).height));
+                    loops.add(node.bounds);
+                }
+            }
+            CfgLabels labels = new CfgLabels(boxes, loops);
+            labelAreas = new LinkedHashMap<>();
+            arrows.forEach((ends, label) -> {
+                if (!label.isEmpty()) {
+                    labelAreas.put(ends, placeLabel(labels, ends, label, ways.get(ends)));
+                }
+            });
+        }
+        return labelAreas;
+    }
+
+    /** A missing route is the one of an arrow from a box to itself. */
+    private Rectangle placeLabel(CfgLabels labels, List<Node> ends, String label, CubicCurve2D route) {
+        FontMetrics metrics = getFontMetrics(LABEL_FONT);
+        String[] lines = label.split("\n");
+        int width = Arrays.stream(lines).mapToInt(metrics::stringWidth).max().orElse(0);
+        CubicCurve2D way = route;
+        if (way == null) {
+            // the side of the arrow from a box to itself
+            Rectangle r = ends.get(0).bounds;
+            double x = r.x + r.width + 30.0;
+            way = new CubicCurve2D.Double(x, r.y + 10.0, x, r.y + 17.0, x, r.y + 23.0, x, r.y + 30.0);
+        }
+        // the arrows which leave one box are apart near their targets, those which reach one box near their sources
+        boolean fanOut = arrows.keySet().stream().filter(other -> other.get(0) == ends.get(0)).count() > 1;
+        return labels.place(way, new Dimension(width, lines.length * metrics.getHeight()), fanOut ? 0.5 : 0.4);
+    }
+
     @Override
     public Dimension getPreferredSize() {
         int width = 0;
@@ -165,6 +210,10 @@ public class CfgPanel extends JPanel {
             Rectangle2D extent = CfgRouter.extent(route);
             width = Math.max(width, (int) Math.ceil(extent.getMaxX()));
             height = Math.max(height, (int) Math.ceil(extent.getMaxY()));
+        }
+        for (Rectangle area : labelAreas().values()) {
+            width = Math.max(width, area.x + area.width);
+            height = Math.max(height, area.y + area.height);
         }
         return new Dimension((int) ((width + CfgLayout.GROUP_PADDING) * zoom), (int) ((height + CfgLayout.GROUP_PADDING) * zoom));
     }
@@ -183,7 +232,7 @@ public class CfgPanel extends JPanel {
             nodes.stream().filter(node -> !node.children.isEmpty()).forEach(node -> paintNode(g2, node));
             arrows.keySet().forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
             nodes.stream().filter(node -> node.children.isEmpty()).forEach(node -> paintNode(g2, node));
-            arrows.forEach((ends, label) -> paintLabel(g2, ends.get(0), ways.get(ends), label));
+            labelAreas().forEach((ends, area) -> paintLabel(g2, area, arrows.get(ends)));
         } finally {
             g2.dispose();
         }
@@ -270,27 +319,14 @@ public class CfgPanel extends JPanel {
         g.fill(head);
     }
 
-    private void paintLabel(Graphics2D g, Node from, CubicCurve2D route, String label) {
-        if (label.isEmpty()) {
-            return;
-        }
-        int x;
-        int y;
-        if (route == null) {
-            x = from.bounds.x + from.bounds.width + 34;
-            y = from.bounds.y + 24;
-        } else {
-            // the arrows which leave one box are apart near their targets, those which reach one box near their sources
-            boolean fanOut = arrows.keySet().stream().filter(ends -> ends.get(0) == from).count() > 1;
-            Point2D point = CfgRouter.pointAt(route, fanOut ? 0.5 : 0.4);
-            x = (int) point.getX() + 4;
-            y = (int) point.getY();
-        }
+    private static void paintLabel(Graphics2D g, Rectangle area, String label) {
         g.setFont(LABEL_FONT);
         g.setColor(ARROW_TEXT);
+        FontMetrics metrics = g.getFontMetrics();
+        int y = area.y + metrics.getAscent();
         for (String line : label.split("\n")) {
-            g.drawString(line, x, y);
-            y += g.getFontMetrics().getHeight();
+            g.drawString(line, area.x, y);
+            y += metrics.getHeight();
         }
     }
 
@@ -345,6 +381,7 @@ public class CfgPanel extends JPanel {
             // no further than the top left corner, which the scroll bars cannot go beyond
             CfgLayout.translate(dragged, Math.max(0, point.x - grab.x) - dragged.bounds.x, Math.max(0, point.y - grab.y) - dragged.bounds.y);
             routes = null;
+            labelAreas = null;
             revalidate();
             repaint();
             scrollRectToVisible(new Rectangle(e.getX(), e.getY(), 1, 1));

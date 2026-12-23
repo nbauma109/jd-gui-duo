@@ -203,6 +203,29 @@ class CfgPanelTest {
         assertThat(panel.routes().values().stream().map(route -> route.getX1() + route.getX2()).toList()).isNotEqualTo(before);
     }
 
+    private static void assertLabelsAreClear(CfgPanel panel) {
+        List<Rectangle> labels = new ArrayList<>(panel.labelAreas().values());
+        assertThat(labels).isNotEmpty();
+        List<Node> leaves = boxes(panel.getGraph().roots).stream().filter(node -> node.children.isEmpty()).toList();
+        for (int i = 0; i < labels.size(); i++) {
+            Rectangle label = labels.get(i);
+            assertThat(leaves).noneMatch(node -> node.bounds.intersects(label));
+            assertThat(labels.subList(i + 1, labels.size())).noneMatch(label::intersects);
+        }
+    }
+
+    @Test
+    void theLabelsCoverNeitherBoxesNorEachOther() {
+        for (String name : new String[] {"sum", "all"}) {
+            assertLabelsAreClear(new CfgPanel(graphOf(name)));
+            for (ControlFlowGraphReducer reducer : ControlFlowGraphReducer.getPreferredReducers()) {
+                reducer.reduce(graphOf(name).getMethod());
+                assertLabelsAreClear(new CfgPanel(reducer.getControlFlowGraph()));
+            }
+        }
+        assertLabelsAreClear(loopPanel());
+    }
+
     @Test
     void theGraphIsPainted() throws IOException {
         CfgPanel panel = loopPanel();
