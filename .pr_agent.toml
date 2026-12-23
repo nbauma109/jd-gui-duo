@@ -13,3 +13,12 @@ publish_review_time_estimate_labels = false
 
 [review_agent_ux]
 use_images_and_animations = false
+
+# Robust display: actionable and recommended findings are resolvable inline threads.
+[review_agent]
+inline_comments_severity_threshold = 2
+
+[review_agent.comments_routing]
+action_required = "both"
+remediation_recommended = "both"
+informational = "summary"
