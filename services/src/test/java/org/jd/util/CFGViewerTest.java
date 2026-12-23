@@ -14,7 +14,6 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGr
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,23 +23,20 @@ import javax.tools.ToolProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The drawing of the control flow graph of a method. The image is written, not opened. */
+/** The title of the window which shows the control flow graph of a method. */
 class CFGViewerTest {
 
     @TempDir
     Path directory;
 
     @Test
-    void theGraphOfAMethodIsDrawnIntoATemporaryImage() throws IOException {
+    void theWindowIsNamedAfterTheMethod() throws IOException {
         Path source = Files.writeString(directory.resolve("Loop.java"),
                 "public class Loop { int sum(int n) { int s = 0; for (int i = 0; i < n; i++) { s += i; } return s; } }");
         assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", directory.toString(), source.toString())).isZero();
         JavaClass type = new ClassParser(directory.resolve("Loop.class").toString()).parse();
         Method method = Arrays.stream(type.getMethods()).filter(m -> "sum".equals(m.getName())).findFirst().orElseThrow();
 
-        File image = CFGViewer.writeGraph(new ControlFlowGraphMaker().make(method), "demo/Loop");
-
-        assertThat(image).isFile().content().contains("<svg");
-        assertThat(image.getName()).contains("demo.Loop.sum").endsWith(".svg");
+        assertThat(CFGViewer.title(new ControlFlowGraphMaker().make(method), "demo/Loop")).endsWith("demo.Loop.sum");
     }
 }

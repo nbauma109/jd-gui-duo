@@ -176,7 +176,7 @@ Right-click on a method of the outline tree and select 'Show Byte Code' in the c
 ![image](https://javadecompiler.org/jd-gui-duo/bytecode-view.png)
 
 To get a visual of the control flow graph that is used by JD-Core v1 for each of the decompilation steps, select one of the menus 'Show Control Flow Graph ...'.
-The graph is built by [plantuml](https://plantuml.com/).
+The graph opens in a window of boxes which you can drag with the mouse; the arrows follow them. Moving a loop moves the boxes of its body. Drag the background to scroll, and hold Ctrl (Cmd on macOS) while turning the mouse wheel to zoom.
 
 ![image](https://javadecompiler.org/jd-gui-duo/show-cfg.png)
 
