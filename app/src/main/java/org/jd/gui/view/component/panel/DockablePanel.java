@@ -7,15 +7,32 @@
 
 package org.jd.gui.view.component.panel;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.MouseInfo;
+import java.awt.Point;
+import java.awt.PointerInfo;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.HierarchyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
@@ -23,20 +40,25 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import javax.swing.Action;
+import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JRootPane;
 import javax.swing.JSplitPane;
+import javax.swing.JWindow;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
@@ -87,32 +109,45 @@ public final class DockablePanel extends JPanel {
 
     private final JPanel workspace = new JPanel(new BorderLayout());
     private final JPanel sidebar = new JPanel(new BorderLayout());
-    private final JPanel header = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 2));
+    private final JPanel header = new JPanel(new BorderLayout(4, 0));
+    private final JButton dockButton = new JButton();
+    private final JLabel dragHandle = new JLabel();
     private final JComponent editor;
     private final transient Map<String, String> preferences;
     private transient List<Action> floatingActions;
     private final transient Settings settings;
     private Position position;
+    private boolean sessionActive;
     private JSplitPane split;
     private SplitView splitView;
     private JButton flapButton;
     private JDialog floatingWindow;
     private Dimension floatingSize;
+    private JComponent previewOverlay;
+    private JWindow previewWindow;
+    private Component previousGlassPane;
+    private boolean previousGlassVisible;
+    private Position previewZone;
+    private Timer dropCommitTimer;
+    private boolean draggingByHandle;
+    private boolean floatingReady;
 
     public static DockablePanel forDebugger(JComponent editor, JComponent content, Map<String, String> preferences, List<Action> debugActions) {
-        return new DockablePanel(editor, content, preferences, debugActions, DEBUG);
+        return new DockablePanel(editor, content, preferences, debugActions, DEBUG, false);
     }
 
     static DockablePanel forExplorer(JComponent editor, JComponent content, Map<String, String> preferences) {
-        return new DockablePanel(editor, content, preferences, List.of(), EXPLORER);
+        return new DockablePanel(editor, content, preferences, List.of(), EXPLORER, true);
     }
 
-    private DockablePanel(JComponent editor, JComponent content, Map<String, String> preferences, List<Action> floatingActions, Settings settings) {
+    private DockablePanel(JComponent editor, JComponent content, Map<String, String> preferences,
+            List<Action> floatingActions, Settings settings, boolean initiallyActive) {
         super(new BorderLayout());
         this.settings = settings;
         this.preferences = preferences;
         this.editor = editor;
         this.floatingActions = List.copyOf(floatingActions);
+        this.sessionActive = initiallyActive;
         position = savedPosition();
         floatingSize = new Dimension(Math.max(320, settings.defaultWidth()), 420);
 
@@ -121,14 +156,32 @@ public final class DockablePanel extends JPanel {
         sidebar.setMinimumSize(new Dimension(SIDEBAR_MIN_WIDTH, SIDEBAR_MIN_HEIGHT));
         sidebar.add(content, BorderLayout.CENTER);
 
-        JButton dockButton = new JButton("Dock...");
         dockButton.setName(settings.prefix() + ".dock");
         dockButton.setToolTipText("Move or detach the " + settings.title() + " panel");
+        dockButton.getAccessibleContext().setAccessibleName("Dock " + settings.title() + " panel");
+        dockButton.setMargin(new Insets(2, 2, 2, 2));
         dockButton.addActionListener(e -> createDockPopup().show(dockButton, 0, dockButton.getHeight()));
-        header.add(dockButton);
+        updateDockButtonIcon();
+
+        dragHandle.setName(settings.prefix() + ".drag");
+        dragHandle.setIcon(new GripIcon());
+        dragHandle.setText("Drag to dock");
+        dragHandle.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+        dragHandle.setToolTipText("Drag to an edge of the main window to re-attach");
+        dragHandle.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 4));
+        dragHandle.setVisible(false);
+        installDragToDock(dragHandle);
+        installDragToDock(header);
+
+        JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 2));
+        rightControls.add(dockButton);
+        header.add(dragHandle, BorderLayout.CENTER);
+        header.add(rightControls, BorderLayout.EAST);
         sidebar.add(header, BorderLayout.NORTH);
 
-        if (preferences.containsKey(key(COLLAPSED_SUFFIX)) ? !userCollapsed() : settings.initiallyExpanded()) {
+        if (!sessionActive) {
+            displayHidden();
+        } else if (preferences.containsKey(key(COLLAPSED_SUFFIX)) ? !userCollapsed() : settings.initiallyExpanded()) {
             displayDocked();
         } else {
             displayCollapsed();
@@ -150,6 +203,25 @@ public final class DockablePanel extends JPanel {
         });
     }
 
+    /** Show or hide a session-scoped panel (such as the debugger) as a session starts or stops. */
+    public void setSessionActive(boolean active) {
+        if (sessionActive == active) {
+            return;
+        }
+        sessionActive = active;
+        if (active) {
+            position = savedPosition();
+            if (userCollapsed()) {
+                displayCollapsed();
+            } else {
+                displayDocked();
+            }
+        } else {
+            disposeFloating();
+            displayHidden();
+        }
+    }
+
     /** Explicitly showing the panel (from its flap or a menu) overrides a previous collapse. */
     public void showPanel() {
         if (floatingWindow != null) {
@@ -163,9 +235,9 @@ public final class DockablePanel extends JPanel {
         }
     }
 
-    /** An automatic debugger update must not reopen a panel the user explicitly collapsed. */
+    /** An automatic debugger update must not reopen a panel the user explicitly collapsed or when inactive. */
     public void showUnlessCollapsed() {
-        if (split == null && floatingWindow == null && !userCollapsed()) {
+        if (sessionActive && split == null && floatingWindow == null && !userCollapsed()) {
             displayDocked();
         }
     }
@@ -229,16 +301,20 @@ public final class DockablePanel extends JPanel {
     private void populateDockMenu(JPopupMenu popup) {
         ButtonGroup group = new ButtonGroup();
         for (Position side : Position.values()) {
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem(side.label, floatingWindow == null && position == side);
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(side.label, new DockIcon(side), floatingWindow == null && position == side);
             item.addActionListener(e -> dock(side));
             group.add(item);
             popup.add(item);
         }
         popup.addSeparator();
-        JRadioButtonMenuItem floating = new JRadioButtonMenuItem("Floating Window", floatingWindow != null);
+        JRadioButtonMenuItem floating = new JRadioButtonMenuItem("Floating Window", new DockIcon(null), floatingWindow != null);
         floating.addActionListener(e -> floatPanel());
         group.add(floating);
         popup.add(floating);
+    }
+
+    private void updateDockButtonIcon() {
+        dockButton.setIcon(new DockIcon(floatingWindow != null ? null : position));
     }
 
     private void dock(Position side) {
@@ -252,8 +328,22 @@ public final class DockablePanel extends JPanel {
         displayDocked();
     }
 
+    private void displayHidden() {
+        split = null;
+        splitView = null;
+        flapButton = null;
+        dragHandle.setVisible(false);
+        updateDockButtonIcon();
+        removeAll();
+        add(workspace, BorderLayout.CENTER);
+        revalidate();
+        repaint();
+    }
+
     private void displayDocked() {
         split = null; // Ignore property changes on the previous split during reparenting.
+        dragHandle.setVisible(false);
+        updateDockButtonIcon();
         removeAll();
         splitView = new SplitView();
         split = splitView.pane;
@@ -448,6 +538,8 @@ public final class DockablePanel extends JPanel {
     private void displayCollapsed() {
         split = null;
         splitView = null;
+        dragHandle.setVisible(false);
+        updateDockButtonIcon();
         removeAll();
         add(workspace, BorderLayout.CENTER);
         JPanel strip = new JPanel(new GridBagLayout());
@@ -483,6 +575,61 @@ public final class DockablePanel extends JPanel {
             });
         });
         return button;
+    }
+
+    /** A small vector icon showing a docked sidebar edge, or a detached floating window when {@code side} is null. */
+    record DockIcon(Position side) implements Icon {
+        private static final int SIZE = 14;
+
+        @Override
+        public int getIconWidth() { return SIZE; }
+
+        @Override
+        public int getIconHeight() { return SIZE; }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create(x, y, SIZE, SIZE);
+            g2.setColor(c.getForeground());
+            if (side == null) {
+                g2.drawRect(1, 3, 9, 8);
+                g2.fillRect(5, 1, 8, 2);
+                g2.drawRect(5, 1, 7, 7);
+            } else {
+                g2.drawRect(1, 1, 11, 11);
+                switch (side) {
+                    case LEFT -> g2.fillRect(2, 2, 4, 10);
+                    case RIGHT -> g2.fillRect(8, 2, 4, 10);
+                    case TOP -> g2.fillRect(2, 2, 10, 4);
+                    case BOTTOM -> g2.fillRect(2, 8, 10, 4);
+                }
+            }
+            g2.dispose();
+        }
+    }
+
+    /** A subtle 2x3 grip indicator for dragging a floating panel back to a dock edge. */
+    record GripIcon() implements Icon {
+        private static final int WIDTH = 8;
+        private static final int HEIGHT = 12;
+
+        @Override
+        public int getIconWidth() { return WIDTH; }
+
+        @Override
+        public int getIconHeight() { return HEIGHT; }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create(x, y, WIDTH, HEIGHT);
+            g2.setColor(c.getForeground());
+            for (int row = 0; row < 3; row++) {
+                int dy = 1 + row * 4;
+                g2.fillRect(1, dy, 2, 2);
+                g2.fillRect(5, dy, 2, 2);
+            }
+            g2.dispose();
+        }
     }
 
     /** The arrow points toward the location the sidebar moves to, not its current location. */
@@ -543,7 +690,7 @@ public final class DockablePanel extends JPanel {
 
     private WorkspaceMinimum dockMinimum(boolean horizontal) {
         WorkspaceMinimum minimum = workspaceMinimum(horizontal);
-        if (floatingWindow != null || position.horizontal != horizontal) {
+        if (floatingWindow != null || position.horizontal != horizontal || (split == null && flapButton == null)) {
             return minimum;
         }
         if (split == null) {
@@ -626,10 +773,58 @@ public final class DockablePanel extends JPanel {
         dialog.setMinimumSize(new Dimension(260, 180));
         dialog.setSize(floatingSize);
         dialog.setLocationRelativeTo(this);
+        floatingReady = false;
+        dialog.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentMoved(ComponentEvent e) {
+                if (floatingWindow == dialog && floatingReady && !draggingByHandle) {
+                    onTitleBarDrag(dialog);
+                }
+            }
+        });
+        dragHandle.setVisible(true);
+        updateDockButtonIcon();
         dialog.setVisible(true);
+        SwingUtilities.invokeLater(() -> {
+            if (floatingWindow == dialog) {
+                floatingReady = true;
+            }
+        });
+    }
+
+    private void onTitleBarDrag(JDialog dialog) {
+        PointerInfo pointer = MouseInfo.getPointerInfo();
+        Point screen = pointer != null ? pointer.getLocation()
+                : new Point(dialog.getX() + dialog.getWidth() / 2, dialog.getY() + 12);
+        updateDropPreview(screen);
+        Position target = previewZone;
+        if (target == null) {
+            stopDropCommitTimer();
+            return;
+        }
+        if (dropCommitTimer == null) {
+            dropCommitTimer = new Timer(650, e -> {
+                Position zone = previewZone;
+                stopDropCommitTimer();
+                hideDropPreview();
+                if (floatingWindow != null && zone != null) {
+                    dock(zone);
+                }
+            });
+            dropCommitTimer.setRepeats(false);
+        }
+        dropCommitTimer.restart();
+    }
+
+    private void stopDropCommitTimer() {
+        if (dropCommitTimer != null) {
+            dropCommitTimer.stop();
+        }
     }
 
     private void redockFloating() {
+        stopDropCommitTimer();
+        hideDropPreview();
         disposeFloating();
         // Another archive may have changed the shared edge or collapse state while this one floated.
         position = savedPosition();
@@ -641,13 +836,228 @@ public final class DockablePanel extends JPanel {
     }
 
     private void disposeFloating() {
+        stopDropCommitTimer();
+        dropCommitTimer = null;
+        hideDropPreview();
+        floatingReady = false;
+        draggingByHandle = false;
         if (floatingWindow != null) {
             JDialog oldWindow = floatingWindow;
             floatingSize = oldWindow.getSize();
             floatingWindow = null;
+            dragHandle.setVisible(false);
+            updateDockButtonIcon();
             oldWindow.remove(sidebar);
             oldWindow.setJMenuBar(null);
             oldWindow.dispose();
+        }
+    }
+
+    private void installDragToDock(Component handle) {
+        MouseAdapter adapter = new MouseAdapter() {
+            private Point grabOffset;
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (floatingWindow != null && SwingUtilities.isLeftMouseButton(e)) {
+                    stopDropCommitTimer();
+                    draggingByHandle = true;
+                    Point screen = e.getLocationOnScreen();
+                    Point windowLoc = floatingWindow.getLocation();
+                    grabOffset = new Point(screen.x - windowLoc.x, screen.y - windowLoc.y);
+                }
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (floatingWindow == null || grabOffset == null) {
+                    return;
+                }
+                Point screen = e.getLocationOnScreen();
+                floatingWindow.setLocation(screen.x - grabOffset.x, screen.y - grabOffset.y);
+                updateDropPreview(screen);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (grabOffset == null) {
+                    return;
+                }
+                grabOffset = null;
+                draggingByHandle = false;
+                Position target = previewZone;
+                stopDropCommitTimer();
+                hideDropPreview();
+                if (floatingWindow != null && target != null) {
+                    dock(target);
+                }
+            }
+        };
+        handle.addMouseListener(adapter);
+        handle.addMouseMotionListener(adapter);
+    }
+
+    /** Returns the dock edge corresponding to a point inside this panel, or {@code null} outside drop zones. */
+    Position dropZoneAt(Point point) {
+        int w = getWidth();
+        int h = getHeight();
+        if (point == null || w <= 0 || h <= 0 || point.x < 0 || point.y < 0 || point.x > w || point.y > h) {
+            return null;
+        }
+        double rx = point.x / (double) w;
+        double ry = point.y / (double) h;
+        double left = rx;
+        double right = 1.0 - rx;
+        double top = ry;
+        double bottom = 1.0 - ry;
+        double min = Math.min(Math.min(left, right), Math.min(top, bottom));
+        if (min > 0.25) {
+            return null;
+        }
+        if (min == left) {
+            return Position.LEFT;
+        }
+        if (min == right) {
+            return Position.RIGHT;
+        }
+        return min == top ? Position.TOP : Position.BOTTOM;
+    }
+
+    Rectangle previewRect(Position zone, int width, int height) {
+        int edgeW = Math.max(40, width / 4);
+        int edgeH = Math.max(40, height / 4);
+        return switch (zone) {
+            case LEFT -> new Rectangle(0, 0, edgeW, height);
+            case RIGHT -> new Rectangle(width - edgeW, 0, edgeW, height);
+            case TOP -> new Rectangle(0, 0, width, edgeH);
+            case BOTTOM -> new Rectangle(0, height - edgeH, width, edgeH);
+        };
+    }
+
+    private void updateDropPreview(Point screenPoint) {
+        if (!isShowing()) {
+            hideDropPreview();
+            return;
+        }
+        Point local = new Point(screenPoint);
+        SwingUtilities.convertPointFromScreen(local, this);
+        Position zone = dropZoneAt(local);
+        if (zone == null) {
+            hideDropPreview();
+            return;
+        }
+        previewZone = zone;
+        Rectangle rect = previewRect(zone, getWidth(), getHeight());
+        Point screenOrigin = getLocationOnScreen();
+        rect.translate(screenOrigin.x, screenOrigin.y);
+        if (supportsTranslucentWindow() && floatingWindow != null) {
+            showPreviewWindow(rect);
+            return;
+        }
+        JRootPane root = SwingUtilities.getRootPane(this);
+        if (root == null) {
+            return;
+        }
+        if (previewOverlay == null) {
+            previousGlassPane = root.getGlassPane();
+            previousGlassVisible = previousGlassPane.isVisible();
+            previewOverlay = new DropPreviewOverlay();
+            root.setGlassPane(previewOverlay);
+            previewOverlay.setBounds(0, 0, root.getWidth(), root.getHeight());
+            root.revalidate();
+        }
+        previewOverlay.setBounds(0, 0, root.getWidth(), root.getHeight());
+        previewOverlay.setVisible(true);
+        previewOverlay.repaint();
+    }
+
+    private static boolean supportsTranslucentWindow() {
+        GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+        return !ge.isHeadlessInstance() && ge.getDefaultScreenDevice()
+                .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
+    }
+
+    private void showPreviewWindow(Rectangle screenRect) {
+        if (previewWindow == null) {
+            previewWindow = new JWindow(floatingWindow);
+            previewWindow.setFocusableWindowState(false);
+            previewWindow.setBackground(new Color(0, 0, 0, 0));
+            previewWindow.setContentPane(new DropPreviewOverlay());
+        }
+        previewWindow.setBounds(screenRect);
+        if (!previewWindow.isVisible()) {
+            previewWindow.setVisible(true);
+        }
+        previewWindow.repaint();
+    }
+
+    private void hideDropPreview() {
+        previewZone = null;
+        if (previewWindow != null) {
+            previewWindow.setVisible(false);
+            previewWindow.dispose();
+            previewWindow = null;
+        }
+        if (previewOverlay != null) {
+            previewOverlay.setVisible(false);
+            JRootPane root = SwingUtilities.getRootPane(this);
+            if (root != null && previousGlassPane != null) {
+                root.setGlassPane(previousGlassPane);
+                previousGlassPane.setVisible(previousGlassVisible);
+            }
+            previewOverlay = null;
+            previousGlassPane = null;
+        }
+    }
+
+    JWindow getPreviewWindow() {
+        return previewWindow;
+    }
+
+    private final class DropPreviewOverlay extends JComponent {
+        private static final long serialVersionUID = 1L;
+        private static final Color FILL = new Color(53, 132, 228, 90);
+        private static final Color BORDER = new Color(53, 132, 228, 235);
+        private static final Color PILL = new Color(33, 93, 173, 240);
+
+        private DropPreviewOverlay() {
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Position zone = previewZone;
+            if (zone == null) {
+                return;
+            }
+            Rectangle rect;
+            if (previewWindow != null && this == previewWindow.getContentPane()) {
+                rect = new Rectangle(0, 0, getWidth(), getHeight());
+            } else {
+                Point origin = SwingUtilities.convertPoint(DockablePanel.this, 0, 0, this);
+                rect = previewRect(zone, DockablePanel.this.getWidth(), DockablePanel.this.getHeight());
+                rect.translate(origin.x, origin.y);
+            }
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(FILL);
+            g2.fillRect(rect.x, rect.y, rect.width, rect.height);
+            g2.setColor(BORDER);
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRect(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2));
+            String label = zone.label;
+            Font baseFont = getFont() != null ? getFont() : g2.getFont();
+            g2.setFont(baseFont.deriveFont(Font.BOLD, 12f));
+            FontMetrics fm = g2.getFontMetrics();
+            int pillW = fm.stringWidth(label) + 20;
+            int pillH = fm.getHeight() + 8;
+            int pillX = rect.x + (rect.width - pillW) / 2;
+            int pillY = rect.y + (rect.height - pillH) / 2;
+            g2.setColor(PILL);
+            g2.fillRoundRect(pillX, pillY, pillW, pillH, 10, 10);
+            g2.setColor(Color.WHITE);
+            g2.drawString(label, pillX + 10, pillY + fm.getAscent() + 4);
+            g2.dispose();
         }
     }
 

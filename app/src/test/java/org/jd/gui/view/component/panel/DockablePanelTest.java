@@ -15,6 +15,8 @@ import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.WindowEvent;
 import java.util.Arrays;
@@ -79,11 +81,14 @@ class DockablePanelTest {
     }
 
     @Test
-    void restoresExplicitDebuggerExpansionOnStartup() throws Exception {
+    void restoresExplicitDebuggerExpansionWhenSessionStarts() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Fixture expanded = new Fixture(new HashMap<>(Map.of(DEBUG_COLLAPSED, "false")), List.of());
+            assertThat(expanded.dock.getSplitPane()).isNull();
+            expanded.dock.setSessionActive(true);
             assertThat(expanded.dock.getSplitPane()).isNotNull();
             Fixture collapsed = new Fixture(new HashMap<>(Map.of(DEBUG_COLLAPSED, "true")), List.of());
+            collapsed.dock.setSessionActive(true);
             assertThat(collapsed.dock.getSplitPane()).isNull();
         });
     }
@@ -205,6 +210,7 @@ class DockablePanelTest {
             Fixture reopenedExplorer = new Fixture(preferences, List.of(), true);
             reopenedExplorer.assertDirection(SwingConstants.WEST);
             Fixture reopenedDebug = new Fixture(preferences, List.of());
+            reopenedDebug.dock.setSessionActive(true);
             reopenedDebug.dock.showUnlessCollapsed();
             reopenedDebug.assertDirection(SwingConstants.NORTH);
             reopenedDebug.dock.showPanel();
@@ -483,6 +489,141 @@ class DockablePanelTest {
                 frame.dispose();
             }
         });
+    }
+
+    @Test
+    void dockMenuAndDropZonesCoverAllEdgesAndInactiveDebugStaysHidden() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<String, String> preferences = new HashMap<>();
+            DockablePanel debug = DockablePanel.forDebugger(new JPanel(), new JPanel(), preferences, List.of());
+            debug.setSize(800, 600);
+            assertThat(debug.getComponentCount()).isEqualTo(1);
+            assertThat(debug.getSplitPane()).isNull();
+
+            debug.showUnlessCollapsed();
+            assertThat(debug.getComponentCount()).isEqualTo(1);
+            assertThat(debug.getSplitPane()).isNull();
+
+            debug.setSessionActive(true);
+            assertThat(debug.getSplitPane()).isNotNull();
+
+            // Menu items carry matching DockIcon instances
+            long iconCount = Arrays.stream(debug.createDockPopup().getComponents())
+                    .filter(JRadioButtonMenuItem.class::isInstance)
+                    .map(JRadioButtonMenuItem.class::cast)
+                    .filter(item -> item.getIcon() instanceof DockablePanel.DockIcon)
+                    .count();
+            assertThat(iconCount).isEqualTo(5);
+
+            // Drop zone geometry covers all four edges and ignores center / outside
+            assertThat(debug.dropZoneAt(new Point(40, 300))).isNotNull();
+            assertThat(debug.dropZoneAt(new Point(760, 300))).isNotNull();
+            assertThat(debug.dropZoneAt(new Point(400, 40))).isNotNull();
+            assertThat(debug.dropZoneAt(new Point(400, 560))).isNotNull();
+            assertThat(debug.dropZoneAt(new Point(400, 300))).isNull();
+            assertThat(debug.dropZoneAt(new Point(-10, 300))).isNull();
+            Rectangle leftRect = debug.previewRect(debug.dropZoneAt(new Point(40, 300)), 800, 600);
+            assertThat(leftRect).isEqualTo(new Rectangle(0, 0, 200, 600));
+
+            debug.setSessionActive(false);
+            assertThat(debug.getComponentCount()).isEqualTo(1);
+            assertThat(debug.getSplitPane()).isNull();
+        });
+    }
+
+    @Test
+    @Tag("gui")
+    void draggingFloatingGripShowsPreviewAndDocksOnRelease() throws Exception {
+        JFrame[] holder = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                Fixture explorer = new Fixture(new HashMap<>(), List.of(), true);
+                JFrame frame = new JFrame();
+                holder[0] = frame;
+                frame.setContentPane(explorer.dock);
+                frame.setSize(800, 600);
+                frame.setLocation(100, 100);
+                frame.setVisible(true);
+                explorer.choose(FLOATING);
+
+                JDialog dialog = (JDialog) SwingUtilities.getWindowAncestor(explorer.tabs);
+                assertThat(dialog).isNotNull();
+                java.awt.Component handle = findNamed(dialog, "UIProjectExplorer.drag");
+                assertThat(handle).isNotNull();
+                assertThat(handle.isShowing()).isTrue();
+
+                java.awt.Component origGlass = frame.getRootPane().getGlassPane();
+                Point handleScreen = handle.getLocationOnScreen();
+                java.awt.event.MouseEvent press = new java.awt.event.MouseEvent(
+                        handle, java.awt.event.MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK, 10, 5,
+                        handleScreen.x + 10, handleScreen.y + 5, 1, false, java.awt.event.MouseEvent.BUTTON1);
+                handle.dispatchEvent(press);
+
+                // Drag into the right edge drop zone of the main frame
+                Point dockOrigin = explorer.dock.getLocationOnScreen();
+                int targetScreenX = dockOrigin.x + explorer.dock.getWidth() - 30;
+                int targetScreenY = dockOrigin.y + explorer.dock.getHeight() / 2;
+                java.awt.event.MouseEvent drag = new java.awt.event.MouseEvent(
+                        handle, java.awt.event.MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK, 10, 5,
+                        targetScreenX, targetScreenY, 0, false, java.awt.event.MouseEvent.BUTTON1);
+                handle.dispatchEvent(drag);
+
+                javax.swing.JWindow previewWin = explorer.dock.getPreviewWindow();
+                java.awt.Component overlay = previewWin != null ? previewWin.getContentPane() : frame.getRootPane().getGlassPane();
+                if (previewWin != null) {
+                    assertThat(previewWin.isVisible()).isTrue();
+                    assertThat(previewWin.getWidth()).isGreaterThan(0);
+                    assertThat(previewWin.getHeight()).isGreaterThan(0);
+                } else {
+                    assertThat(overlay).isNotSameAs(origGlass);
+                    assertThat(overlay.isVisible()).isTrue();
+                    assertThat(overlay.getWidth()).isGreaterThan(0);
+                    assertThat(overlay.getHeight()).isGreaterThan(0);
+                }
+
+                java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
+                        overlay.getWidth(), overlay.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.Graphics2D g2 = img.createGraphics();
+                overlay.paint(g2);
+                g2.dispose();
+                // Right edge zone should contain non-transparent pixels
+                int rightPixel = img.getRGB(overlay.getWidth() - 20, overlay.getHeight() / 2);
+                assertThat((rightPixel >>> 24)).isGreaterThan(0);
+
+                java.awt.event.MouseEvent release = new java.awt.event.MouseEvent(
+                        handle, java.awt.event.MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(),
+                        0, 10, 5, targetScreenX, targetScreenY, 1, false, java.awt.event.MouseEvent.BUTTON1);
+                handle.dispatchEvent(release);
+
+                assertThat(explorer.dock.getPreviewWindow()).isNull();
+                assertThat(frame.getRootPane().getGlassPane()).isSameAs(origGlass);
+                assertThat(explorer.dock.getSplitPane()).isNotNull();
+                assertThat(explorer.preferences).containsEntry(EXPLORER_POSITION, "RIGHT");
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (holder[0] != null) {
+                    holder[0].dispose();
+                }
+            });
+        }
+    }
+
+    private static java.awt.Component findNamed(Container root, String name) {
+        for (java.awt.Component child : root.getComponents()) {
+            if (name.equals(child.getName())) {
+                return child;
+            }
+            if (child instanceof Container nested) {
+                java.awt.Component found = findNamed(nested, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static final class Fixture {

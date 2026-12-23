@@ -52,6 +52,7 @@ class MainWindowGuiTest extends GuiTestBase {
             JMenu menu = (JMenu) menuItem(frame.getJMenuBar(), "Debug", "Dock Debug Panel");
             assertThat(menu.isEnabled()).isTrue();
             java.awt.Dimension size = dock.getSize();
+            boolean initiallyHidden = dock.getComponentCount() == 1;
             boolean initiallyCollapsed = dock.getComponentCount() == 2;
             try {
                 chooseDockFromMainMenu(frame, menu, "Dock Bottom");
@@ -64,7 +65,9 @@ class MainWindowGuiTest extends GuiTestBase {
                 assertThat(split.getOrientation()).isEqualTo(JSplitPane.HORIZONTAL_SPLIT);
             } finally {
                 chooseDockFromMainMenu(frame, menu, "Dock Right");
-                if (initiallyCollapsed) {
+                if (initiallyHidden) {
+                    dock.setSessionActive(false);
+                } else if (initiallyCollapsed) {
                     java.util.Arrays.stream(((Container) dock.getComponent(0)).getComponents())
                             .filter(javax.swing.JButton.class::isInstance).map(javax.swing.JButton.class::cast)
                             .filter(button -> "UIRemoteDebug.flap".equals(button.getName())).findFirst().orElseThrow().doClick(0);

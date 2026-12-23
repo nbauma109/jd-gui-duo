@@ -143,6 +143,7 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private Color findErrorBackgroundColor;
     private JTextField findEditor;
     private DockablePanel debugPanelDock;
+    private boolean debugSessionActive;
     private JTabbedPane debugTabbedPane;
     private DefaultTreeModel debugVariablesTreeModel;
     private BreakpointListPanel breakpointListPanel;
@@ -731,8 +732,16 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
 
     public void setDebugConnectedActionsEnabled(boolean enabled) {
         Runnable r = () -> {
+            boolean starting = enabled && !debugSessionActive;
+            debugSessionActive = enabled;
             if (disconnectAction != null) {
                 disconnectAction.setEnabled(enabled);
+            }
+            if (debugPanelDock != null) {
+                debugPanelDock.setSessionActive(enabled);
+                if (starting) {
+                    debugPanelDock.showPanel();
+                }
             }
         };
         if (javax.swing.SwingUtilities.isEventDispatchThread()) {
@@ -1032,7 +1041,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             if (!variables.isEmpty()) {
                 debugTabbedPane.setSelectedIndex(0);
             }
-            debugPanelDock.showUnlessCollapsed();
+            if (debugSessionActive) {
+                debugPanelDock.showUnlessCollapsed();
+            }
         });
     }
 
@@ -1090,7 +1101,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                         bp.length <= 3 || Boolean.parseBoolean(bp[3])));
             }
             breakpointListPanel.setBreakpoints(rows);
-            debugPanelDock.showUnlessCollapsed();
+            if (debugSessionActive) {
+                debugPanelDock.showUnlessCollapsed();
+            }
         });
     }
 
