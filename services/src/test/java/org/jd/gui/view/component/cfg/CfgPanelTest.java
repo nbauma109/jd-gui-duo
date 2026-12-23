@@ -192,6 +192,18 @@ class CfgPanelTest {
     }
 
     @Test
+    void theArrowsFollowABoxWhichIsDragged() {
+        CfgPanel panel = new CfgPanel(graphOf("sum"));
+        List<Double> before = panel.routes().values().stream().map(route -> route.getX1() + route.getX2()).toList();
+        Node box = boxes(panel.getGraph().roots).stream().filter(node -> !node.lines.isEmpty()).findFirst().orElseThrow();
+        Point grab = new Point(box.bounds.x + 5, box.bounds.y + 5);
+
+        drag(panel, grab, new Point(grab.x + 300, grab.y));
+
+        assertThat(panel.routes().values().stream().map(route -> route.getX1() + route.getX2()).toList()).isNotEqualTo(before);
+    }
+
+    @Test
     void theGraphIsPainted() throws IOException {
         CfgPanel panel = loopPanel();
         panel.setSize(panel.getPreferredSize());

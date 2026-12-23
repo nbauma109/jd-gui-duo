@@ -20,13 +20,16 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.geom.CubicCurve2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,14 +58,22 @@ public class CfgPanel extends JPanel {
 
     private static final int INSET = 8;
     private static final int MARKER_SIZE = 20;
+    private static final int TWO_WAY_SHIFT = 8;
     private static final double MIN_ZOOM = 0.2;
     private static final double MAX_ZOOM = 3;
 
     private final transient CfgGraph graph;
     private double zoom = 1;
+    /** The boxes and labels of the arrows, by source and target; several arrows between two boxes are drawn as one. */
+    private final transient Map<List<Node>, String> arrows = new LinkedHashMap<>();
+    /** The way of each arrow between two boxes, until a box moves. */
+    private transient Map<List<Node>, CubicCurve2D> routes;
 
     public CfgPanel(ControlFlowGraph cfg) {
         graph = CfgGraph.of(cfg);
+        for (Edge edge : graph.edges) {
+            arrows.merge(List.of(edge.from(), edge.to()), edge.label(), (first, second) -> first + "\n" + second);
+        }
         new CfgLayout(graph, this::size).apply();
         setBackground(BACKGROUND);
         MouseHandler handler = new MouseHandler();
@@ -111,6 +122,36 @@ public class CfgPanel extends JPanel {
         return nodes;
     }
 
+    private static boolean isWithin(Node node, Node container) {
+        Node current = node;
+        while (current != null && current != container) {
+            current = current.parent;
+        }
+        return current != null;
+    }
+
+    /** An arrow goes around the boxes, but crosses the loops which hold its ends. */
+    Map<List<Node>, CubicCurve2D> routes() {
+        if (routes == null) {
+            graph.roots.forEach(this::boundsOf);
+            List<Node> nodes = nodes();
+            routes = new LinkedHashMap<>();
+            for (List<Node> ends : arrows.keySet()) {
+                Node from = ends.get(0);
+                Node to = ends.get(1);
+                if (from != to) {
+                    List<Rectangle> obstacles = nodes.stream()
+                            .filter(node -> !isWithin(from, node) && !isWithin(to, node) && !isWithin(node, from) && !isWithin(node, to))
+                            .map(node -> node.bounds)
+                            .toList();
+                    int shift = arrows.containsKey(List.of(to, from)) ? TWO_WAY_SHIFT : 0;
+                    routes.put(ends, CfgRouter.route(from.bounds, to.bounds, obstacles, shift));
+                }
+            }
+        }
+        return routes;
+    }
+
     @Override
     public Dimension getPreferredSize() {
         int width = 0;
@@ -119,6 +160,11 @@ public class CfgPanel extends JPanel {
             Rectangle bounds = boundsOf(node);
             width = Math.max(width, bounds.x + bounds.width);
             height = Math.max(height, bounds.y + bounds.height);
+        }
+        for (CubicCurve2D route : routes().values()) {
+            Rectangle2D extent = CfgRouter.extent(route);
+            width = Math.max(width, (int) Math.ceil(extent.getMaxX()));
+            height = Math.max(height, (int) Math.ceil(extent.getMaxY()));
         }
         return new Dimension((int) ((width + CfgLayout.GROUP_PADDING) * zoom), (int) ((height + CfgLayout.GROUP_PADDING) * zoom));
     }
@@ -132,19 +178,12 @@ public class CfgPanel extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g2.scale(zoom, zoom);
             List<Node> nodes = nodes();
-            graph.roots.forEach(this::boundsOf);
+            Map<List<Node>, CubicCurve2D> ways = routes();
             // loops first, then the arrows, so that the arrows are drawn above the loops and below the other boxes
             nodes.stream().filter(node -> !node.children.isEmpty()).forEach(node -> paintNode(g2, node));
-            Map<List<Node>, String> arrows = new LinkedHashMap<>();
-            for (Edge edge : graph.edges) {
-                arrows.merge(List.of(edge.from(), edge.to()), edge.label(), (first, second) -> first + "\n" + second);
-            }
-            arrows.forEach((ends, label) -> paintArrow(g2, ends.get(0), ends.get(1), arrows.containsKey(List.of(ends.get(1), ends.get(0)))));
+            arrows.keySet().forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
             nodes.stream().filter(node -> node.children.isEmpty()).forEach(node -> paintNode(g2, node));
-            arrows.forEach((ends, label) -> {
-                boolean fanOut = arrows.keySet().stream().filter(other -> other.get(0) == ends.get(0)).count() > 1;
-                paintLabel(g2, ends.get(0), ends.get(1), label, arrows.containsKey(List.of(ends.get(1), ends.get(0))), fanOut);
-            });
+            arrows.forEach((ends, label) -> paintLabel(g2, ends.get(0), ways.get(ends), label));
         } finally {
             g2.dispose();
         }
@@ -202,72 +241,50 @@ public class CfgPanel extends JPanel {
         }
     }
 
-    /** Where the segment from the center of a box towards a point leaves the box. */
-    private static Point edgePoint(Rectangle r, double x, double y) {
-        double dx = x - r.getCenterX();
-        double dy = y - r.getCenterY();
-        double scale = 1 / Math.max(1e-9, Math.max(Math.abs(dx) * 2 / r.width, Math.abs(dy) * 2 / r.height));
-        return new Point((int) Math.round(r.getCenterX() + dx * scale), (int) Math.round(r.getCenterY() + dy * scale));
-    }
-
-    /** The ends of an arrow. Two arrows in opposite directions are drawn side by side. */
-    private static Point[] ends(Node from, Node to, boolean twoWay) {
-        Rectangle a = from.bounds;
-        Rectangle b = to.bounds;
-        double dx = b.getCenterX() - a.getCenterX();
-        double dy = b.getCenterY() - a.getCenterY();
-        double length = Math.max(1, Math.hypot(dx, dy));
-        double shift = twoWay ? 8 : 0;
-        int sx = (int) Math.round(-dy / length * shift);
-        int sy = (int) Math.round(dx / length * shift);
-        Point start = edgePoint(a, b.getCenterX(), b.getCenterY());
-        Point end = edgePoint(b, a.getCenterX(), a.getCenterY());
-        start.translate(sx, sy);
-        end.translate(sx, sy);
-        return new Point[] {start, end};
-    }
-
-    private static void paintArrow(Graphics2D g, Node from, Node to, boolean twoWay) {
+    /** A missing route is the one of an arrow from a box to itself. */
+    private static void paintArrow(Graphics2D g, Node from, CubicCurve2D route) {
         g.setColor(ARROW);
-        Point start;
-        Point end;
-        if (from == to) {
+        double angle;
+        double x;
+        double y;
+        if (route == null) {
             Rectangle r = from.bounds;
-            int x = r.x + r.width;
-            start = new Point(x + 30, r.y + 30);
-            end = new Point(x, r.y + 30);
-            g.drawLine(x, r.y + 10, x + 30, r.y + 10);
-            g.drawLine(x + 30, r.y + 10, start.x, start.y);
+            int right = r.x + r.width;
+            g.drawLine(right, r.y + 10, right + 30, r.y + 10);
+            g.drawLine(right + 30, r.y + 10, right + 30, r.y + 30);
+            g.drawLine(right + 30, r.y + 30, right, r.y + 30);
+            x = right;
+            y = r.y + 30.0;
+            angle = Math.PI;
         } else {
-            Point[] ends = ends(from, to, twoWay);
-            start = ends[0];
-            end = ends[1];
+            g.draw(route);
+            x = route.getX2();
+            y = route.getY2();
+            angle = Math.atan2(y - route.getCtrlY2(), x - route.getCtrlX2());
         }
-        g.drawLine(start.x, start.y, end.x, end.y);
-        double angle = Math.atan2(end.y - (double) start.y, end.x - (double) start.x);
-        Polygon head = new Polygon();
-        head.addPoint(end.x, end.y);
-        head.addPoint((int) Math.round(end.x - 10 * Math.cos(angle - 0.4)), (int) Math.round(end.y - 10 * Math.sin(angle - 0.4)));
-        head.addPoint((int) Math.round(end.x - 10 * Math.cos(angle + 0.4)), (int) Math.round(end.y - 10 * Math.sin(angle + 0.4)));
-        g.fillPolygon(head);
+        Path2D head = new Path2D.Double();
+        head.moveTo(x, y);
+        head.lineTo(x - 10 * Math.cos(angle - 0.4), y - 10 * Math.sin(angle - 0.4));
+        head.lineTo(x - 10 * Math.cos(angle + 0.4), y - 10 * Math.sin(angle + 0.4));
+        head.closePath();
+        g.fill(head);
     }
 
-    private static void paintLabel(Graphics2D g, Node from, Node to, String label, boolean twoWay,
-            boolean fanOut) {
+    private void paintLabel(Graphics2D g, Node from, CubicCurve2D route, String label) {
         if (label.isEmpty()) {
             return;
         }
         int x;
         int y;
-        if (from == to) {
+        if (route == null) {
             x = from.bounds.x + from.bounds.width + 34;
             y = from.bounds.y + 24;
         } else {
-            Point[] ends = ends(from, to, twoWay);
             // the arrows which leave one box are apart near their targets, those which reach one box near their sources
-            int tenths = fanOut ? 5 : 4;
-            x = ends[0].x + (ends[1].x - ends[0].x) * tenths / 10 + 4;
-            y = ends[0].y + (ends[1].y - ends[0].y) * tenths / 10;
+            boolean fanOut = arrows.keySet().stream().filter(ends -> ends.get(0) == from).count() > 1;
+            Point2D point = CfgRouter.pointAt(route, fanOut ? 0.5 : 0.4);
+            x = (int) point.getX() + 4;
+            y = (int) point.getY();
         }
         g.setFont(LABEL_FONT);
         g.setColor(ARROW_TEXT);
@@ -327,6 +344,7 @@ public class CfgPanel extends JPanel {
             Point point = toGraph(e);
             // no further than the top left corner, which the scroll bars cannot go beyond
             CfgLayout.translate(dragged, Math.max(0, point.x - grab.x) - dragged.bounds.x, Math.max(0, point.y - grab.y) - dragged.bounds.y);
+            routes = null;
             revalidate();
             repaint();
             scrollRectToVisible(new Rectangle(e.getX(), e.getY(), 1, 1));
