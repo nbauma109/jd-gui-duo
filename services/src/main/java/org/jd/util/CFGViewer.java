@@ -42,8 +42,8 @@ public final class CFGViewer {
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         Dimension size = frame.getSize();
         // room for the boxes to be moved apart, within the screen
-        frame.setSize(Math.max(screen.width / 2, Math.min(size.width, screen.width * 4 / 5)),
-                Math.max(screen.height / 2, Math.min(size.height, screen.height * 4 / 5)));
+        frame.setSize(Math.clamp(size.width, screen.width / 2, screen.width * 4 / 5),
+                Math.clamp(size.height, screen.height / 2, screen.height * 4 / 5));
         frame.setLocationByPlatform(true);
         frame.setVisible(true);
     }

@@ -234,56 +234,66 @@ final class CfgGraph {
 
         switch (basicBlock.getType()) {
             case TYPE_STATEMENTS, TYPE_GOTO, TYPE_GOTO_IN_TERNARY_OPERATOR, TYPE_LOOP -> addEdge(from, basicBlock.getNext(), "next");
-            case TYPE_CONDITION, TYPE_CONDITIONAL_BRANCH -> {
-                if (basicBlock.getType() == TYPE_CONDITION) {
-                    addEdge(from, basicBlock.getSub1(), "sub1");
-                    addEdge(from, basicBlock.getSub2(), "sub2");
-                }
-                addEdge(from, basicBlock.getNext(), "next");
-                addEdge(from, basicBlock.getBranch(), "branch");
-            }
-            case TYPE_SWITCH, TYPE_SWITCH_DECLARATION -> {
-                if (basicBlock.getType() == TYPE_SWITCH) {
-                    addEdge(from, basicBlock.getNext(), "next");
-                }
-                for (SwitchCase switchCase : basicBlock.getSwitchCases()) {
-                    if (switchCase.getBasicBlock() != END && switchCase.getBasicBlock() != basicBlock.getNext()) {
-                        addEdge(from, switchCase.getBasicBlock(), switchCase.isDefaultCase() ? "default" : "case: " + switchCase.getValue());
-                    }
-                }
-            }
-            case TYPE_TRY, TYPE_TRY_JSR, TYPE_TRY_ECLIPSE, TYPE_TRY_DECLARATION -> {
-                if (basicBlock.getType() == TYPE_TRY_DECLARATION) {
-                    addEdge(from, basicBlock.getNext(), "try");
-                } else {
-                    addEdge(from, basicBlock.getSub1(), "try");
-                    addEdge(from, basicBlock.getNext(), "next");
-                }
-                basicBlock.getExceptionHandlers().forEach(handler -> addHandlerEdge(from, handler));
-            }
+            case TYPE_CONDITION, TYPE_CONDITIONAL_BRANCH -> addBranchEdges(from, basicBlock);
+            case TYPE_SWITCH, TYPE_SWITCH_DECLARATION -> addSwitchEdges(from, basicBlock);
+            case TYPE_TRY, TYPE_TRY_JSR, TYPE_TRY_ECLIPSE, TYPE_TRY_DECLARATION -> addTryEdges(from, basicBlock);
             case TYPE_JSR -> {
                 addEdge(from, basicBlock.getNext(), "next");
                 addEdge(from, basicBlock.getBranch(), "jsr");
             }
-            case TYPE_IF, TYPE_IF_ELSE, TYPE_TERNARY_OPERATOR -> {
-                if (basicBlock.getType() != TYPE_IF) {
-                    addEdge(from, basicBlock.getSub2(), "else");
-                }
-                addEdge(from, basicBlock.getCondition(), "condition");
-                addEdge(from, basicBlock.getNext(), "next");
-                addEdge(from, basicBlock.getSub1(), "then");
-            }
-            case TYPE_CONDITION_TERNARY_OPERATOR, TYPE_CONDITION_OR, TYPE_CONDITION_AND -> {
-                if (basicBlock.getType() == TYPE_CONDITION_TERNARY_OPERATOR) {
-                    addEdge(from, basicBlock.getCondition(), "condition");
-                }
-                addEdge(from, basicBlock.getSub1(), "left");
-                addEdge(from, basicBlock.getSub2(), "right");
-            }
+            case TYPE_IF, TYPE_IF_ELSE, TYPE_TERNARY_OPERATOR -> addIfEdges(from, basicBlock);
+            case TYPE_CONDITION_TERNARY_OPERATOR, TYPE_CONDITION_OR, TYPE_CONDITION_AND -> addOperandEdges(from, basicBlock);
             default -> {
                 // no successor
             }
         }
+    }
+
+    private void addBranchEdges(Node from, BasicBlock basicBlock) {
+        if (basicBlock.getType() == TYPE_CONDITION) {
+            addEdge(from, basicBlock.getSub1(), "sub1");
+            addEdge(from, basicBlock.getSub2(), "sub2");
+        }
+        addEdge(from, basicBlock.getNext(), "next");
+        addEdge(from, basicBlock.getBranch(), "branch");
+    }
+
+    private void addSwitchEdges(Node from, BasicBlock basicBlock) {
+        if (basicBlock.getType() == TYPE_SWITCH) {
+            addEdge(from, basicBlock.getNext(), "next");
+        }
+        for (SwitchCase switchCase : basicBlock.getSwitchCases()) {
+            if (switchCase.getBasicBlock() != END && switchCase.getBasicBlock() != basicBlock.getNext()) {
+                addEdge(from, switchCase.getBasicBlock(), switchCase.isDefaultCase() ? "default" : "case: " + switchCase.getValue());
+            }
+        }
+    }
+
+    private void addTryEdges(Node from, BasicBlock basicBlock) {
+        if (basicBlock.getType() == TYPE_TRY_DECLARATION) {
+            addEdge(from, basicBlock.getNext(), "try");
+        } else {
+            addEdge(from, basicBlock.getSub1(), "try");
+            addEdge(from, basicBlock.getNext(), "next");
+        }
+        basicBlock.getExceptionHandlers().forEach(handler -> addHandlerEdge(from, handler));
+    }
+
+    private void addIfEdges(Node from, BasicBlock basicBlock) {
+        if (basicBlock.getType() != TYPE_IF) {
+            addEdge(from, basicBlock.getSub2(), "else");
+        }
+        addEdge(from, basicBlock.getCondition(), "condition");
+        addEdge(from, basicBlock.getNext(), "next");
+        addEdge(from, basicBlock.getSub1(), "then");
+    }
+
+    private void addOperandEdges(Node from, BasicBlock basicBlock) {
+        if (basicBlock.getType() == TYPE_CONDITION_TERNARY_OPERATOR) {
+            addEdge(from, basicBlock.getCondition(), "condition");
+        }
+        addEdge(from, basicBlock.getSub1(), "left");
+        addEdge(from, basicBlock.getSub2(), "right");
     }
 
     private void addHandlerEdge(Node from, ExceptionHandler handler) {

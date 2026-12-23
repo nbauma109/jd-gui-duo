@@ -79,12 +79,6 @@ public class CfgPanel extends JPanel {
         return zoom;
     }
 
-    private void setZoom(double value) {
-        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
-        revalidate();
-        repaint();
-    }
-
     /** The size of a box without children, and of the header of a box with children. */
     private Dimension size(Node node) {
         if (node.style == Style.START || node.style == Style.END) {
@@ -324,8 +318,8 @@ public class CfgPanel extends JPanel {
                 if (getParent() instanceof JViewport viewport) {
                     Point position = viewport.getViewPosition();
                     position.translate(grab.x - e.getX(), grab.y - e.getY());
-                    position.x = Math.max(0, Math.min(position.x, getWidth() - viewport.getWidth()));
-                    position.y = Math.max(0, Math.min(position.y, getHeight() - viewport.getHeight()));
+                    position.x = Math.clamp(position.x, 0, Math.max(0, getWidth() - viewport.getWidth()));
+                    position.y = Math.clamp(position.y, 0, Math.max(0, getHeight() - viewport.getHeight()));
                     viewport.setViewPosition(position);
                 }
                 return;
@@ -352,6 +346,12 @@ public class CfgPanel extends JPanel {
             } else if (getParent() != null) {
                 getParent().dispatchEvent(SwingUtilities.convertMouseEvent(CfgPanel.this, e, getParent()));
             }
+        }
+
+        private void setZoom(double value) {
+            zoom = Math.clamp(value, MIN_ZOOM, MAX_ZOOM);
+            revalidate();
+            repaint();
         }
     }
 }

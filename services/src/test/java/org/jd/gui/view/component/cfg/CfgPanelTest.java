@@ -24,6 +24,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -34,6 +35,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import javax.imageio.ImageIO;
+import javax.swing.JViewport;
 import javax.tools.ToolProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -149,6 +151,44 @@ class CfgPanelTest {
 
         assertThat(panel.boundsOf(loop).getLocation()).isEqualTo(new Point(before.x + 70, before.y + 20));
         assertThat(loop.children.get(0).bounds.getLocation()).isEqualTo(new Point(child.x + 70, child.y + 20));
+    }
+
+    private static void wheel(CfgPanel panel, int modifiers, int rotation) {
+        panel.dispatchEvent(new MouseWheelEvent(panel, MouseEvent.MOUSE_WHEEL, 0, modifiers, 5, 5, 0, false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, rotation));
+    }
+
+    @Test
+    void theWheelZoomsWithinLimitsWhenControlIsDown() {
+        CfgPanel panel = loopPanel();
+        int width = panel.getPreferredSize().width;
+
+        wheel(panel, InputEvent.CTRL_DOWN_MASK, -1);
+        assertThat(panel.getPreferredSize().width).isGreaterThan(width);
+
+        wheel(panel, InputEvent.CTRL_DOWN_MASK, -100);
+        assertThat(panel.getZoom()).isEqualTo(3);
+
+        wheel(panel, InputEvent.CTRL_DOWN_MASK, 100);
+        assertThat(panel.getZoom()).isEqualTo(0.2);
+
+        wheel(panel, 0, -1);
+        assertThat(panel.getZoom()).isEqualTo(0.2);
+    }
+
+    @Test
+    void draggingTheBackgroundScrollsNoFurtherThanTheEdges() {
+        CfgPanel panel = loopPanel();
+        JViewport viewport = new JViewport();
+        viewport.setView(panel);
+        viewport.setSize(200, 200);
+        panel.setSize(panel.getPreferredSize());
+
+        drag(panel, new Point(1, 100), new Point(1, 40));
+        assertThat(viewport.getViewPosition()).isEqualTo(new Point(0, 60));
+
+        drag(panel, new Point(1, 100), new Point(1, 5_000));
+        assertThat(viewport.getViewPosition()).isEqualTo(new Point(0, 0));
     }
 
     @Test
