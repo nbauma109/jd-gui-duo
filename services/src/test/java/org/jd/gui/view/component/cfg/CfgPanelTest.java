@@ -37,7 +37,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import javax.imageio.ImageIO;
@@ -186,8 +188,40 @@ class CfgPanelTest {
         return boxes(panel.getGraph().roots).stream().filter(node -> node.parent != null).toList();
     }
 
+    @Test
+    void inALargeGraphOnlyTheArrowsOfTheDraggedBoxMoveUntilItIsReleased() throws IOException {
+        StringBuilder source = new StringBuilder("public class Large { static int g; void f(int n) { switch (n) {");
+        for (int i = 0; i < 60; i++) {
+            source.append("case ").append(i).append(": g += ").append(i).append("; break;\n");
+        }
+        Path file = Files.writeString(directory.resolve("Large.java"), source.append("} g++; } }"));
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", directory.toString(), file.toString())).isZero();
+        Method method = Arrays.stream(new ClassParser(directory.resolve("Large.class").toString()).parse().getMethods())
+                .filter(m -> "f".equals(m.getName())).findFirst().orElseThrow();
+        CfgPanel panel = new CfgPanel(new ControlFlowGraphMaker().make(method));
+        Node box = panel.getGraph().roots.stream().filter(node -> node.title.startsWith("STATEMENTS")).findFirst().orElseThrow();
+        Map<List<Node>, CubicCurve2D> settled = new HashMap<>(panel.routes());
+        panel.labelAreas();
+        assertThat(settled).hasSizeGreaterThan(100);
+        Point grab = new Point(box.bounds.x + 5, box.bounds.y + 5);
+
+        move(panel, MouseEvent.MOUSE_PRESSED, grab);
+        move(panel, MouseEvent.MOUSE_DRAGGED, new Point(grab.x + 30, grab.y + 200));
+
+        panel.routes().forEach((ends, route) -> {
+            if (ends.contains(box)) {
+                assertThat(route).isNotSameAs(settled.get(ends));
+            } else {
+                assertThat(route).isSameAs(settled.get(ends));
+            }
+        });
+
+        move(panel, MouseEvent.MOUSE_RELEASED, new Point(grab.x + 30, grab.y + 200));
+        assertThat(panel.routes()).allSatisfy((ends, route) -> assertThat(route).isNotSameAs(settled.get(ends)));
+    }
+
     private static MouseEvent move(CfgPanel panel, int id, Point to) {
-        MouseEvent event = new MouseEvent(panel, id, 0, 0, to.x, to.y, 0, false);
+        MouseEvent event = new MouseEvent(panel, id, 0, InputEvent.BUTTON1_DOWN_MASK, to.x, to.y, 1, false, MouseEvent.BUTTON1);
         panel.dispatchEvent(event);
         return event;
     }

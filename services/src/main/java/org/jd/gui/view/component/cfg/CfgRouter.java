@@ -40,7 +40,7 @@ final class CfgRouter {
                 Rectangle2D extent = extent(candidate);
                 // nothing beyond the top left corner, which the scroll bars cannot reach
                 if (extent.getX() >= 0 && extent.getY() >= 0) {
-                    int crossed = crossings(candidate, obstacles);
+                    int crossed = crossings(candidate, obstacles, fewest);
                     if (crossed < fewest) {
                         best = candidate;
                         fewest = crossed;
@@ -67,22 +67,37 @@ final class CfgRouter {
     }
 
     static int crossings(CubicCurve2D curve, List<Rectangle> obstacles) {
+        return crossings(curve, obstacles, Integer.MAX_VALUE);
+    }
+
+    /** The number of obstacles crossed by the curve, no longer counted beyond the limit. */
+    private static int crossings(CubicCurve2D curve, List<Rectangle> obstacles, int limit) {
         Point2D[] points = new Point2D[SEGMENTS + 1];
         for (int i = 0; i <= SEGMENTS; i++) {
             points[i] = pointAt(curve, (double) i / SEGMENTS);
         }
+        // the curve is within its control points: most obstacles are away from them
+        Rectangle area = curve.getBounds();
+        area.grow(CLEARANCE + 1, CLEARANCE + 1);
         int crossed = 0;
-        for (Rectangle obstacle : obstacles) {
-            Rectangle grown = new Rectangle(obstacle);
-            grown.grow(CLEARANCE, CLEARANCE);
-            for (int i = 0; i < SEGMENTS; i++) {
-                if (grown.intersectsLine(points[i].getX(), points[i].getY(), points[i + 1].getX(), points[i + 1].getY())) {
-                    crossed++;
-                    break;
-                }
+        for (int i = 0; crossed < limit && i < obstacles.size(); i++) {
+            Rectangle obstacle = obstacles.get(i);
+            if (area.intersects(obstacle) && crosses(points, obstacle)) {
+                crossed++;
             }
         }
         return crossed;
+    }
+
+    private static boolean crosses(Point2D[] points, Rectangle obstacle) {
+        Rectangle grown = new Rectangle(obstacle);
+        grown.grow(CLEARANCE, CLEARANCE);
+        for (int i = 0; i < SEGMENTS; i++) {
+            if (grown.intersectsLine(points[i].getX(), points[i].getY(), points[i + 1].getX(), points[i + 1].getY())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The curve which bulges to one side of the straight arrow by three quarters of the bend. */
