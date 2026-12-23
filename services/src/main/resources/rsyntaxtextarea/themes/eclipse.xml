@@ -67,7 +67,7 @@
     <style token="REGEX" fg="008040"/>
     <style token="SEPARATOR" fg="000000"/>
     <style token="VARIABLE" fg="ff9900" bold="true"/>
-    <style token="WHITESPACE" fg="000000"/>
+    <style token="WHITESPACE" fg="c0c0c0"/>
     
     <style token="ERROR_IDENTIFIER" fg="000000" bg="ffcccc"/>
     <style token="ERROR_NUMBER_FORMAT" fg="000000" bg="ffcccc"/>

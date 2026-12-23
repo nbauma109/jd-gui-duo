@@ -11,7 +11,6 @@ import org.assertj.swing.fixture.JButtonFixture;
 import org.assertj.swing.fixture.JComboBoxFixture;
 import org.assertj.swing.fixture.JTextComponentFixture;
 import org.assertj.swing.fixture.JToggleButtonFixture;
-import org.jd.gui.view.component.IconButton;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +19,7 @@ import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.Objects;
 
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
@@ -47,7 +47,7 @@ class FindGuiTest extends GuiTestBase {
             new JToggleButtonFixture(robot, toggle).uncheck();
         }
         findField().deleteText();
-        findButton(null).click();
+        findButton("Close search").click();
         waitUntil("the find panel is hidden", () -> !isFindPanelShowing());
     }
 
@@ -57,7 +57,7 @@ class FindGuiTest extends GuiTestBase {
 
         assertThat(isFindPanelShowing()).isTrue();
 
-        findButton(null).click();
+        findButton("Close search").click();
         waitUntil("the find panel is hidden", () -> !isFindPanelShowing());
     }
 
@@ -87,11 +87,11 @@ class FindGuiTest extends GuiTestBase {
         waitUntil("the first match is selected", () -> "public".equals(selectedText()));
         int first = selectionStart();
 
-        findButton("Next").click();
+        findButton("Next match").click();
         waitUntil("the next match is selected", () -> selectionStart() > first);
         int second = selectionStart();
 
-        findButton("Previous").click();
+        findButton("Previous match").click();
         waitUntil("the previous match is selected again", () -> selectionStart() == first);
         assertThat(second).isGreaterThan(first);
     }
@@ -138,10 +138,11 @@ class FindGuiTest extends GuiTestBase {
         return new JTextComponentFixture(robot, (JTextField) GuiActionRunner.execute(() -> fixture.target().getEditor().getEditorComponent()));
     }
 
-    /** The button of the find panel with the given label (null for the close button). */
-    private static JButtonFixture findButton(String text) {
-        List<IconButton> buttons = findAll(IconButton.class, b -> b.isShowing() && Objects.equals(text, b.getText()));
-        assertThat(buttons).as("find panel button " + text).hasSize(1);
+    /** The button of the find panel with the given accessible name. */
+    private static JButtonFixture findButton(String accessibleName) {
+        List<JButton> buttons = findAll(JButton.class, b -> b.isShowing()
+            && Objects.equals(accessibleName, b.getAccessibleContext().getAccessibleName()));
+        assertThat(buttons).as("find panel button " + accessibleName).hasSize(1);
         return new JButtonFixture(robot, buttons.get(0));
     }
 

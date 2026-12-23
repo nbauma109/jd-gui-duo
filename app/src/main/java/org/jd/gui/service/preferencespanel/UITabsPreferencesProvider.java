@@ -16,7 +16,7 @@ import java.util.Map;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
 
 /**
  * JTabbedPane.WRAP_TAB_LAYOUT is not supported by Aqua L&F.

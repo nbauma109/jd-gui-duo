@@ -25,7 +25,7 @@ import org.jd.gui.api.API;
 import org.jd.gui.util.ImageUtil;
 import org.jd.gui.util.loader.LoaderUtils;
 import org.jdesktop.swingx.JXTable;
-import org.netbeans.modules.editor.java.JavaKit;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.oxbow.swingbits.list.CheckListRenderer;
 import org.oxbow.swingbits.table.filter.TableRowFilterSupport;
 
@@ -62,6 +62,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.TransferHandler;
+import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
 import javax.swing.table.TableCellRenderer;
@@ -69,7 +70,8 @@ import javax.swing.table.TableCellRenderer;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 import static org.jd.gui.util.decompiler.GuiPreferences.DECOMPILE_ENGINE;
 
-import de.cismet.custom.visualdiff.DiffPanel;
+import org.jd.gui.util.ThemeUtil;
+import org.jd.gui.view.component.diff.DiffPanel;
 import jd.core.ClassUtil;
 import jd.core.DecompilationResult;
 import jd.core.preferences.Preferences;
@@ -197,11 +199,13 @@ public class CompareWindow {
                         String fileName = (String) tableModel.getValueAt(modelRow, modelCol);
                         try {
                             JFrame diffFrame = new JFrame("Comparison view for class " + fileName);
+                            diffFrame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                             ImageUtil.addJDIconsToFrame(diffFrame);
-                            DiffPanel diffPanel = new DiffPanel(diffFrame);
+                            DiffPanel diffPanel = new DiffPanel();
+                            ThemeUtil.applyTheme(api.getPreferences(), diffPanel);
                             String contentLeft = getContent(files[0], fileName);
                             String contentRight = getContent(files[1], fileName);
-                            diffPanel.setLeftAndRight(contentLeft, JavaKit.JAVA_MIME_TYPE, files[0].getName(), contentRight, JavaKit.JAVA_MIME_TYPE, files[1].getName());
+                            diffPanel.setLeftAndRight(contentLeft, SyntaxConstants.SYNTAX_STYLE_JAVA, files[0].getName(), contentRight, SyntaxConstants.SYNTAX_STYLE_JAVA, files[1].getName());
                             diffFrame.getContentPane().add(diffPanel);
                             Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
                             diffFrame.setLocation((int) Math.round(screenSize.getWidth() / 6.0), (int) Math.round(screenSize.getHeight() / 6.0));

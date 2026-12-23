@@ -192,7 +192,7 @@ Sometimes JD-Core v1 fails to decompile a method. In this case, method will be p
 
 ## Comparison
 
-A modified version of [JarComp](https://activityworkshop.net/software/jarcomp/index.html) is used to compare the jars and netbeans diff module for class comparison (see https://github.com/nbauma109/netbeans-visual-diff-standalone).
+A modified version of [JarComp](https://activityworkshop.net/software/jarcomp/index.html) is used to compare the jars and the built-in `DiffPanel` (backed by RSyntaxTextArea) for class comparison.
 
 ![image](https://javadecompiler.org/jd-gui-duo/compare.png)
 

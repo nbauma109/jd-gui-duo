@@ -145,11 +145,6 @@
         <version>2.0.2</version>
       </dependency>
       <dependency>
-        <groupId>io.github.nbauma109</groupId>
-        <artifactId>netbeans-visual-diff-standalone</artifactId>
-        <version>${netbeans-visual-diff-standalone.version}</version>
-      </dependency>
-      <dependency>
         <groupId>com.fifesoft</groupId>
         <artifactId>rsyntaxtextarea</artifactId>
         <version>4.1.0</version>
@@ -237,18 +232,5 @@
        ====================================================================== -->
     <transformer-api.version>5.0.4</transformer-api.version>
     <dex2jar.version>2.4.39</dex2jar.version>
-    <!-- ======================================================================
-         NetBeans Visual Diff Standalone — Diff Component for Swing
-         ======================================================================
-         Use the NetBeans diff component in any Java Swing project!
-         Supported features include, but not limited to :
-         • Java syntax coloring with Eclipse theme.
-         • Dark mode with flatlaf
-         • Netbeans editor's search
-         • Run like a plain-old Java application
-         • No need to start NetBeans platform
-         • No restriction from NetBeans module system
-       ====================================================================== -->
-    <netbeans-visual-diff-standalone.version>3.0.0</netbeans-visual-diff-standalone.version>
   </properties>
 </project>
