@@ -36,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import javax.swing.JPanel;
@@ -80,8 +79,8 @@ public class CfgPanel extends JPanel {
     private final transient Map<List<Node>, String> arrows = new LinkedHashMap<>();
     /** The exceptions caught by each catch arrow. */
     private final transient Map<List<Node>, Set<String>> caught = new LinkedHashMap<>();
-    /** The catch arrow under the mouse, or null. */
-    private transient List<Node> hovered;
+    /** The ends of the catch arrow under the mouse, empty if there is none. */
+    private transient List<Node> hovered = List.of();
     /** The way of each arrow between two boxes, until a box moves. */
     private transient Map<List<Node>, CubicCurve2D> routes;
     /** The area of each arrow label, until a box moves. */
@@ -156,15 +155,6 @@ public class CfgPanel extends JPanel {
             current = current.parent;
         }
         return current != null;
-    }
-
-    /** How far up and left a box can go while the loops which hold it, and their headers, stay on the canvas. */
-    private Point topLeftLimit(Node node) {
-        Point limit = new Point();
-        for (Node loop = node.parent; loop != null; loop = loop.parent) {
-            limit.translate(CfgLayout.GROUP_PADDING, CfgLayout.GROUP_PADDING + size(loop).height);
-        }
-        return limit;
     }
 
     /** An arrow goes around the boxes, but crosses the loops which hold its ends. */
@@ -267,7 +257,7 @@ public class CfgPanel extends JPanel {
             nodes.stream().filter(node -> !node.children.isEmpty()).forEach(node -> paintNode(g2, node));
             // the highlighted arrow last, above the other arrows
             arrows.keySet().stream().filter(ends -> !ends.equals(hovered)).forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
-            if (hovered != null) {
+            if (!hovered.isEmpty()) {
                 paintArrow(g2, HIGHLIGHT, hovered.get(0), ways.get(hovered));
             }
             nodes.stream().filter(node -> node.children.isEmpty()).forEach(node -> paintNode(g2, node));
@@ -384,7 +374,7 @@ public class CfgPanel extends JPanel {
         return null;
     }
 
-    /** The catch arrow whose label or line is at a point of the graph, or null; a box hides the arrows below it. */
+    /** The catch arrow whose label or line is at a point of the graph, or an empty list; a box hides the arrows below it. */
     List<Node> catchArrowAt(Point point) {
         for (List<Node> ends : caught.keySet()) {
             Rectangle label = labelAreas().get(ends);
@@ -394,7 +384,7 @@ public class CfgPanel extends JPanel {
         }
         Node node = nodeAt(point);
         if (node != null && node.children.isEmpty()) {
-            return null;
+            return List.of();
         }
         BasicStroke stroke = new BasicStroke(HOVER_WIDTH);
         for (List<Node> ends : caught.keySet()) {
@@ -403,7 +393,7 @@ public class CfgPanel extends JPanel {
                 return ends;
             }
         }
-        return null;
+        return List.of();
     }
 
     private Point toGraph(MouseEvent e) {
@@ -413,7 +403,7 @@ public class CfgPanel extends JPanel {
     @Override
     public String getToolTipText(MouseEvent e) {
         List<Node> ends = catchArrowAt(toGraph(e));
-        return ends == null ? null : "<html>" + String.join("<br>", caught.get(ends)) + "</html>";
+        return ends.isEmpty() ? null : "<html>" + String.join("<br>", caught.get(ends)) + "</html>";
     }
 
     @Override
@@ -425,18 +415,27 @@ public class CfgPanel extends JPanel {
         return toolTip;
     }
 
-    private void hover(List<Node> ends) {
-        if (!Objects.equals(ends, hovered)) {
-            hovered = ends;
-            repaint();
-        }
-    }
-
     private final class MouseHandler extends MouseAdapter {
 
         private Node dragged;
         /** Where the box was grabbed, relative to its corner; where the background was grabbed otherwise. */
         private Point grab;
+
+        /** How far up and left a box can go while the loops which hold it, and their headers, stay on the canvas. */
+        private Point topLeftLimit(Node node) {
+            Point limit = new Point();
+            for (Node loop = node.parent; loop != null; loop = loop.parent) {
+                limit.translate(CfgLayout.GROUP_PADDING, CfgLayout.GROUP_PADDING + size(loop).height);
+            }
+            return limit;
+        }
+
+        private void hover(List<Node> ends) {
+            if (!ends.equals(hovered)) {
+                hovered = ends;
+                repaint();
+            }
+        }
 
         @Override
         public void mouseMoved(MouseEvent e) {
@@ -445,7 +444,7 @@ public class CfgPanel extends JPanel {
 
         @Override
         public void mouseExited(MouseEvent e) {
-            hover(null);
+            hover(List.of());
         }
 
         @Override
