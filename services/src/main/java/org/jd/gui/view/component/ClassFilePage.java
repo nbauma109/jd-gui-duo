@@ -37,7 +37,6 @@ import com.heliosdecompiler.transformerapi.common.Loader;
 
 import java.awt.Color;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -231,9 +230,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             String engineName = preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1);
             Loader apiLoader = LoaderUtils.createLoader(preferences, loader, entry);
             boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
-            Map<String, String> displayPreferences = spotBugsEnabled
-                    ? SpotBugsLineMapping.preferences(preferences, engineName) : preferences;
-            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, displayPreferences, engineName, realignmentLineNumbers);
+            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, preferences, engineName, realignmentLineNumbers);
             if (decompilationResult.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
                 /*
                  * Sometimes JD-Core v0 decompiles with success where JD-Core v1 fails.
@@ -263,16 +260,6 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         Integer textAreaLineNumber = entry.getKey();
                         Integer sourceLineNumber = entry.getValue();
                         setLineNumber(textAreaLineNumber, sourceLineNumber);
-                    }
-                }
-                // Do not mistake the debugger's fallback identity mapping for bytecode metadata.
-                spotBugsLineNumbers.clear();
-                if (spotBugsEnabled && !parserRealignmentRequired && !removeUnnecessaryCasts) {
-                    try {
-                        spotBugsLineNumbers.putAll(SpotBugsLineMapping.forDisplay(apiLoader, entryInternalName,
-                                displayPreferences, engineName, decompilationResult));
-                    } catch (IOException | IllegalAccessException | InvocationTargetException e) {
-                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs line mapping failed", e);
                     }
                 }
                 if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
@@ -479,7 +466,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
 
         int decompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
         int parserPreferencesHash = computePreferencesHash(preferences, PARSER_RELEVANT_PREFERENCES);
-        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash || spotBugsChanged;
+        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash;
         boolean parserRefreshRequired = parserPreferencesHash != lastParserPreferencesHash;
 
         if (decompileRequired) {
