@@ -1,0 +1,167 @@
+/*
+ * © 2026 Nicolas Baumann (@nbauma109)
+ * This project is distributed under the GPLv3 license.
+ * This is a Copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
+package org.jd.gui.view.component.cfg;
+
+import org.apache.bcel.classfile.ClassParser;
+import org.apache.bcel.classfile.JavaClass;
+import org.apache.bcel.classfile.Method;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphGotoReducer;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphLoopReducer;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphMaker;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGraphReducer;
+import org.jd.gui.view.component.cfg.CfgGraph.Node;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import javax.imageio.ImageIO;
+import javax.tools.ToolProvider;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The boxes and arrows of the control flow graph of a method, and how they are dragged. */
+class CfgPanelTest {
+
+    @TempDir
+    static Path directory;
+
+    private static JavaClass type;
+
+    @BeforeAll
+    static void compile() throws IOException {
+        Path source = Files.writeString(directory.resolve("Sample.java"), """
+                public class Sample {
+                    int sum(int n) { int s = 0; for (int i = 0; i < n; i++) { if (i % 2 == 0) s += i; else s--; } return s; }
+                    int all(int n, String t) {
+                        try {
+                            switch (n) { case 1: return 1; case 2: n++; break; default: n--; }
+                            for (int i = 0; i < n; i++) { for (int j = i; j > 0 && j < 9; j--) { if (j == 3) break; n += j; } }
+                        } catch (IllegalStateException | IllegalArgumentException e) { n = 0; } finally { n++; }
+                        return t == null || t.isEmpty() ? n : n + 1;
+                    }
+                }
+                """);
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", directory.toString(), source.toString())).isZero();
+        type = new ClassParser(directory.resolve("Sample.class").toString()).parse();
+    }
+
+    private static ControlFlowGraph graphOf(String name) {
+        Method method = Arrays.stream(type.getMethods()).filter(m -> name.equals(m.getName())).findFirst().orElseThrow();
+        return new ControlFlowGraphMaker().make(method);
+    }
+
+    private static CfgPanel loopPanel() {
+        ControlFlowGraph cfg = graphOf("sum");
+        ControlFlowGraphGotoReducer.reduce(cfg);
+        ControlFlowGraphLoopReducer.reduce(cfg);
+        return new CfgPanel(cfg);
+    }
+
+    private static List<Node> boxes(List<Node> nodes) {
+        List<Node> all = new ArrayList<>(nodes);
+        nodes.forEach(node -> all.addAll(boxes(node.children)));
+        return all;
+    }
+
+    private static void assertApart(CfgPanel panel, List<Node> nodes) {
+        for (int i = 0; i < nodes.size(); i++) {
+            for (int j = i + 1; j < nodes.size(); j++) {
+                assertThat(panel.boundsOf(nodes.get(i)).intersects(panel.boundsOf(nodes.get(j)))).isFalse();
+            }
+            assertApart(panel, nodes.get(i).children);
+        }
+    }
+
+    private static void drag(CfgPanel panel, Point from, Point to) {
+        for (int[] event : new int[][] {{MouseEvent.MOUSE_PRESSED, from.x, from.y}, {MouseEvent.MOUSE_DRAGGED, to.x, to.y},
+                {MouseEvent.MOUSE_RELEASED, to.x, to.y}}) {
+            panel.dispatchEvent(new MouseEvent(panel, event[0], 0, InputEvent.BUTTON1_DOWN_MASK, event[1], event[2], 1, false, MouseEvent.BUTTON1));
+        }
+    }
+
+    @Test
+    void theBodyOfALoopIsInsideItsBox() {
+        CfgPanel panel = loopPanel();
+        Node loop = panel.getGraph().roots.stream().filter(node -> node.title.startsWith("LOOP :")).findFirst().orElseThrow();
+
+        assertThat(loop.children).isNotEmpty()
+                .allSatisfy(child -> assertThat(panel.boundsOf(loop).contains(panel.boundsOf(child))).isTrue());
+        assertThat(panel.getGraph().edges).isNotEmpty();
+    }
+
+    @Test
+    void theBoxesOfEveryReductionStepDoNotOverlap() {
+        for (String name : new String[] {"sum", "all"}) {
+            ControlFlowGraph raw = graphOf(name);
+            CfgPanel panel = new CfgPanel(raw);
+            assertApart(panel, panel.getGraph().roots);
+            for (ControlFlowGraphReducer reducer : ControlFlowGraphReducer.getPreferredReducers()) {
+                reducer.reduce(graphOf(name).getMethod());
+                CfgPanel reduced = new CfgPanel(reducer.getControlFlowGraph());
+                assertApart(reduced, reduced.getGraph().roots);
+            }
+        }
+    }
+
+    @Test
+    void aBoxFollowsTheMouseButStaysInside() {
+        CfgPanel panel = new CfgPanel(graphOf("sum"));
+        Node box = boxes(panel.getGraph().roots).stream().filter(node -> !node.lines.isEmpty()).findFirst().orElseThrow();
+        Rectangle before = new Rectangle(box.bounds);
+        Point grab = new Point(before.x + 5, before.y + 5);
+
+        drag(panel, grab, new Point(grab.x + 500, grab.y + 40));
+        assertThat(box.bounds.getLocation()).isEqualTo(new Point(before.x + 500, before.y + 40));
+        assertThat(panel.getPreferredSize().width).isGreaterThanOrEqualTo(box.bounds.x + box.bounds.width);
+
+        drag(panel, new Point(box.bounds.x + 5, box.bounds.y + 5), new Point(-100, -100));
+        assertThat(box.bounds.getLocation()).isEqualTo(new Point(0, 0));
+    }
+
+    @Test
+    void draggingALoopMovesItsBody() {
+        CfgPanel panel = loopPanel();
+        Node loop = panel.getGraph().roots.stream().filter(node -> !node.children.isEmpty()).findFirst().orElseThrow();
+        Rectangle before = new Rectangle(panel.boundsOf(loop));
+        Point child = loop.children.get(0).bounds.getLocation();
+        Point header = new Point(before.x + 3, before.y + 3);
+
+        drag(panel, header, new Point(header.x + 70, header.y + 20));
+
+        assertThat(panel.boundsOf(loop).getLocation()).isEqualTo(new Point(before.x + 70, before.y + 20));
+        assertThat(loop.children.get(0).bounds.getLocation()).isEqualTo(new Point(child.x + 70, child.y + 20));
+    }
+
+    @Test
+    void theGraphIsPainted() throws IOException {
+        CfgPanel panel = loopPanel();
+        panel.setSize(panel.getPreferredSize());
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        panel.paint(image.createGraphics());
+        String out = System.getProperty("cfg.png");
+        if (out != null) {
+            ImageIO.write(image, "png", new File(out));
+        }
+
+        assertThat(image.getRGB(0, 0)).isEqualTo(panel.getBackground().getRGB());
+    }
+}
