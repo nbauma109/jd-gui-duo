@@ -8,36 +8,16 @@
 
 package org.jd.gui.util.parser.spotbugs;
 
-import com.heliosdecompiler.transformerapi.StandardTransformers;
-import com.heliosdecompiler.transformerapi.common.Loader;
 import jd.core.DecompilationResult;
 
-import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_CFR;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_FERNFLOWER;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JADX;
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_VINEFLOWER;
-
-/** Requests actual source-line metadata rather than the adapters' fallback editor line numbers. */
+/** Adapts the decompiler's source metadata to the displayed lines. */
 public final class SpotBugsLineMapping {
 
     private SpotBugsLineMapping() {
-    }
-
-    public static Map<String, String> preferences(Map<String, String> preferences, String engine) {
-        Map<String, String> result = new HashMap<>(preferences);
-        switch (engine) {
-            case ENGINE_FERNFLOWER -> result.put(org.jetbrains.java.decompiler.main.extern.IFernflowerPreferences.BYTECODE_SOURCE_MAPPING, "1");
-            case ENGINE_VINEFLOWER -> result.put(org.vineflower.java.decompiler.main.extern.IFernflowerPreferences.BYTECODE_SOURCE_MAPPING, "1");
-            case ENGINE_JADX -> result.put("DebugInfo", "true");
-            default -> { }
-        }
-        return result;
     }
 
     public static Map<Integer, Integer> recordedLines(DecompilationResult result) {
@@ -64,35 +44,5 @@ public final class SpotBugsLineMapping {
             }
         }
         return lines;
-    }
-
-    public static Map<Integer, Integer> forDisplay(Loader loader, String name, Map<String, String> preferences,
-            String engine, DecompilationResult displayed) throws IOException, IllegalAccessException, InvocationTargetException {
-        Map<Integer, Integer> lines = recordedLines(displayed);
-        if (!lines.isEmpty() || !ENGINE_CFR.equals(engine)) {
-            return lines;
-        }
-
-        // CFR couples bytecode tracking with visible line-number comments. Obtain its
-        // mapping separately, without changing the displayed text or hyperlink offsets.
-        Map<String, String> tracked = new HashMap<>(preferences);
-        tracked.put("trackbytecodeloc", "true");
-        DecompilationResult annotated = StandardTransformers.decompile(loader, name, tracked, engine);
-        Map<Integer, Integer> mapped = recordedLines(annotated);
-        if (mapped.isEmpty()) {
-            return Map.of();
-        }
-        int width = Math.max(2, String.valueOf(annotated.getMaxLineNumber()).length()) + 7;
-        String[] original = displayed.getDecompiledOutput().lines().toArray(String[]::new);
-        String[] numbered = annotated.getDecompiledOutput().lines().toArray(String[]::new);
-        if (original.length != numbered.length) {
-            return Map.of();
-        }
-        for (int i = 0; i < original.length; i++) {
-            if (numbered[i].length() < width || !original[i].equals(numbered[i].substring(width))) {
-                return Map.of();
-            }
-        }
-        return mapped;
     }
 }

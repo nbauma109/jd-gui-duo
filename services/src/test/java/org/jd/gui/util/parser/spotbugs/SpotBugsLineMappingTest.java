@@ -25,6 +25,8 @@ import javax.tools.ToolProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.HashMap;
+import org.jd.gui.util.decompiler.GuiPreferences;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -77,14 +79,16 @@ class SpotBugsLineMappingTest {
     void realFindingsNavigateToTheCorrectStatementWithAndWithoutRealignment(String field) throws Exception {
         String engine = (String) com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.class.getField(field).get(null);
         for (boolean aligned : List.of(false, true)) {
-            Map<String, String> preferences = SpotBugsLineMapping.preferences(Map.of(
+            Map<String, String> preferences = new HashMap<>(Map.of(
                     Preferences.REALIGN_LINE_NUMBERS, Boolean.toString(aligned),
-                    "StretchLines", Boolean.toString(aligned)), engine);
+                    "StretchLines", Boolean.toString(aligned),
+                    GuiPreferences.SHOW_SPOTBUGS, "true"));
+            SpotBugsPreferences.synchronize(preferences);
             Loader loader = new Loader(SpotBugsLineMappingTest::isClass, n -> isClass(n) ? bytes : null);
             var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, aligned);
             Map<Integer, Integer> mapping = DisplayDecompilation.isParserRealignmentRequired(engine, aligned)
                     ? SpotBugsLineMapping.realignedLines(result.getDecompiledOutput())
-                    : SpotBugsLineMapping.forDisplay(loader, NAME, preferences, engine, result);
+                    : SpotBugsLineMapping.recordedLines(result);
             RSyntaxDocument document = new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_JAVA);
             document.insertString(0, result.getDecompiledOutput(), null);
             SpotBugsParser parser = new SpotBugsParser(() -> mapping);
@@ -124,9 +128,10 @@ class SpotBugsLineMappingTest {
         byte[] stripped = writer.toByteArray();
         String engine = com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_CFR;
         Loader loader = new Loader(SpotBugsLineMappingTest::isClass, n -> isClass(n) ? stripped : null);
-        Map<String, String> preferences = Map.of();
+        Map<String, String> preferences = new HashMap<>(Map.of(GuiPreferences.SHOW_SPOTBUGS, "true"));
+        SpotBugsPreferences.synchronize(preferences);
         var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, false);
-        assertTrue(SpotBugsLineMapping.forDisplay(loader, NAME, preferences, engine, result).isEmpty());
+        assertTrue(SpotBugsLineMapping.recordedLines(result).isEmpty());
     }
 
     private static boolean isClass(String name) {

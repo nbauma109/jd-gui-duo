@@ -25,6 +25,7 @@ import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer.Finding;
 import org.jd.gui.util.parser.spotbugs.SpotBugsParser;
 import org.jd.gui.util.parser.spotbugs.SpotBugsLineMapping;
+import org.jd.gui.util.parser.spotbugs.SpotBugsPreferences;
 import org.jd.gui.util.parser.spotbugs.SpotBugsErrorStrip;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -37,7 +38,6 @@ import com.heliosdecompiler.transformerapi.common.Loader;
 
 import java.awt.Color;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -95,7 +95,11 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         OMIT_THIS_PREFIX,
         DISPLAY_DEFAULT_CONSTRUCTOR,
         ADVANCED_CLASS_LOOKUP,
-        "StretchLines"
+        "StretchLines",
+        SpotBugsPreferences.CFR_TRACK_BYTECODE,
+        SpotBugsPreferences.FERNFLOWER_SOURCE_MAPPING,
+        SpotBugsPreferences.VINEFLOWER_SOURCE_MAPPING,
+        SpotBugsPreferences.JADX_DEBUG_INFO
     );
     private static final List<String> PARSER_RELEVANT_PREFERENCES = List.of(
         SHOW_COMPILER_ERRORS,
@@ -231,9 +235,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             String engineName = preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1);
             Loader apiLoader = LoaderUtils.createLoader(preferences, loader, entry);
             boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
-            Map<String, String> displayPreferences = spotBugsEnabled
-                    ? SpotBugsLineMapping.preferences(preferences, engineName) : preferences;
-            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, displayPreferences, engineName, realignmentLineNumbers);
+            DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, preferences, engineName, realignmentLineNumbers);
             if (decompilationResult.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
                 /*
                  * Sometimes JD-Core v0 decompiles with success where JD-Core v1 fails.
@@ -265,15 +267,10 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         setLineNumber(textAreaLineNumber, sourceLineNumber);
                     }
                 }
-                // Do not mistake the debugger's fallback identity mapping for bytecode metadata.
+                // Transformer API 5.0.4 still returns a synthetic identity map when metadata is absent.
                 spotBugsLineNumbers.clear();
-                if (spotBugsEnabled && !parserRealignmentRequired && !removeUnnecessaryCasts) {
-                    try {
-                        spotBugsLineNumbers.putAll(SpotBugsLineMapping.forDisplay(apiLoader, entryInternalName,
-                                displayPreferences, engineName, decompilationResult));
-                    } catch (IOException | IllegalAccessException | InvocationTargetException e) {
-                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs line mapping failed", e);
-                    }
+                if (!parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    spotBugsLineNumbers.putAll(SpotBugsLineMapping.recordedLines(decompilationResult));
                 }
                 if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
                     /*
@@ -286,7 +283,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
                     }
                     parseAndSetText(decompilationResult.getDecompiledOutput());
-                    if (spotBugsEnabled && parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    if (parserRealignmentRequired && !removeUnnecessaryCasts) {
                         spotBugsLineNumbers.clear();
                         spotBugsLineNumbers.putAll(SpotBugsLineMapping.realignedLines(decompilationResult.getDecompiledOutput()));
                     }
@@ -479,7 +476,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
 
         int decompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
         int parserPreferencesHash = computePreferencesHash(preferences, PARSER_RELEVANT_PREFERENCES);
-        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash || spotBugsChanged;
+        boolean decompileRequired = decompilePreferencesHash != lastDecompilePreferencesHash;
         boolean parserRefreshRequired = parserPreferencesHash != lastParserPreferencesHash;
 
         if (decompileRequired) {

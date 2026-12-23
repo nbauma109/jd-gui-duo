@@ -8,6 +8,7 @@
 package org.jd.gui.service.configuration;
 
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
+import org.jd.gui.util.parser.spotbugs.SpotBugsPreferences;
 import org.jd.gui.Constants;
 import org.jd.gui.model.configuration.Configuration;
 import org.jd.gui.util.ThemeUtil;
@@ -201,6 +202,7 @@ public class ConfigurationXmlPersisterProvider implements ConfigurationPersister
         }
 
         config.getPreferences().put(JD_CORE_VERSION, getJdCoreVersion());
+        SpotBugsPreferences.synchronize(config.getPreferences());
 
         return config;
     }
@@ -226,6 +228,7 @@ public class ConfigurationXmlPersisterProvider implements ConfigurationPersister
 
     @Override
     public void save(Configuration configuration) {
+        SpotBugsPreferences.synchronize(configuration.getPreferences());
         Point l = configuration.getMainWindowLocation();
         Dimension s = configuration.getMainWindowSize();
 
