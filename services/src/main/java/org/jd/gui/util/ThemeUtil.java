@@ -12,7 +12,10 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil
 import org.jd.gui.api.API;
 import org.jd.gui.util.KeyBindings.Binding;
 import org.jd.gui.util.decompiler.GuiPreferences;
+import org.jd.gui.view.component.diff.DiffAlgorithmType;
+import org.jd.gui.view.component.diff.DiffPanel;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -24,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import javax.swing.Icon;
+import javax.swing.ImageIcon;
 import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
@@ -37,17 +41,20 @@ public class ThemeUtil {
     private ThemeUtil() {
     }
 
+    private static boolean isDarkMode(Map<String, String> preferences) {
+        return Boolean.parseBoolean(preferences.get("UIMainWindowPreferencesProvider.darkMode"));
+    }
+
+    private static String themeResource(Map<String, String> preferences) {
+        return isDarkMode(preferences) ? "rsyntaxtextarea/themes/dark.xml" : "rsyntaxtextarea/themes/eclipse.xml";
+    }
+
     public static RSyntaxTextArea applyTheme(API api, RSyntaxTextArea rSyntaxTextArea) {
         return applyTheme(api.getPreferences(), rSyntaxTextArea);
     }
 
     public static RSyntaxTextArea applyTheme(Map<String, String> preferences, RSyntaxTextArea rSyntaxTextArea) {
-        String themeResource;
-        if (Boolean.parseBoolean(preferences.getOrDefault("UIMainWindowPreferencesProvider.darkMode", "false"))) {
-            themeResource = "rsyntaxtextarea/themes/dark.xml";
-        } else {
-            themeResource = "rsyntaxtextarea/themes/eclipse.xml";
-        }
+        String themeResource = themeResource(preferences);
         try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
             Theme theme = Theme.load(resourceAsStream);
             theme.apply(rSyntaxTextArea);
@@ -58,6 +65,88 @@ public class ThemeUtil {
         applyFontPreferences(preferences, rSyntaxTextArea);
         releaseDebugShortcuts(preferences, rSyntaxTextArea);
         return rSyntaxTextArea;
+    }
+
+    public static void registerDiffIcons() {
+        registerDiffIcon("DiffPanel.previousIcon", "/org/jd/gui/images/prev_nav.png");
+        registerDiffIcon("DiffPanel.nextIcon", "/org/jd/gui/images/next_nav.png");
+    }
+
+    private static void registerDiffIcon(String uiKey, String resourcePath) {
+        var url = ThemeUtil.class.getResource(resourcePath);
+        if (url != null) {
+            UIManager.put(uiKey, new ImageIcon(url));
+        }
+    }
+
+    public static DiffPanel applyTheme(Map<String, String> preferences, DiffPanel diffPanel) {
+        diffPanel.setPreferences(preferences);
+        String themeResource = themeResource(preferences);
+        try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
+            if (resourceAsStream != null) {
+                Theme theme = Theme.load(resourceAsStream);
+                diffPanel.applyTheme(theme);
+            }
+        } catch (IOException e) {
+            ExceptionUtil.printStackTrace(e);
+        }
+        String family = preferences.get(GuiPreferences.FONT_FAMILY_KEY);
+        String fontSize = preferences.get(GuiPreferences.FONT_SIZE_KEY);
+        float size = 12f;
+        if (fontSize != null && !fontSize.isBlank()) {
+            try {
+                float parsed = Float.parseFloat(fontSize);
+                if (Float.isFinite(parsed) && parsed > 0f) {
+                    size = parsed;
+                }
+            } catch (NumberFormatException _) {
+                // Keep default font size.
+            }
+        }
+        String resolvedFamily = (family == null || family.isBlank()) ? Font.MONOSPACED : family;
+        diffPanel.setEditorFont(new Font(resolvedFamily, Font.PLAIN, 12).deriveFont(size));
+        applyHighlightColors(preferences, diffPanel);
+        applyDiffColors(preferences, diffPanel);
+        diffPanel.setDiffAlgorithm(DiffAlgorithmType.fromPreference(preferences.get(GuiPreferences.DIFF_ALGORITHM_KEY)).create());
+        return diffPanel;
+    }
+
+    private static void applyHighlightColors(Map<String, String> preferences, DiffPanel diffPanel) {
+        boolean markOccurrences = Boolean.parseBoolean(preferences.getOrDefault(
+            GuiPreferences.SELECTED_WORD_HIGHLIGHT_ENABLED,
+            GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_ENABLED));
+        Color markColor = decodeColor(preferences.get(GuiPreferences.SELECTED_WORD_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SELECTED_WORD_HIGHLIGHT_COLOR));
+        Color searchColor = decodeColor(preferences.get(GuiPreferences.SEARCH_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SEARCH_HIGHLIGHT_COLOR));
+        Color selectionColor = decodeColor(preferences.get(GuiPreferences.SELECTION_HIGHLIGHT_COLOR),
+            Color.decode(GuiPreferences.DEFAULT_SELECTION_HIGHLIGHT_COLOR));
+        diffPanel.setHighlightColors(markOccurrences, markColor, searchColor, selectionColor);
+    }
+
+    private static void applyDiffColors(Map<String, String> preferences, DiffPanel diffPanel) {
+        boolean darkMode = isDarkMode(preferences);
+        Color added = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_ADDED_COLOR), null);
+        Color removed = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_REMOVED_COLOR), null);
+        Color changed = darkMode
+            ? decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_DARK_COLOR), null)
+            : decodeColor(preferences.get(GuiPreferences.DIFF_CHANGED_COLOR), null);
+        diffPanel.setDiffColors(added, removed, changed);
+    }
+
+    private static Color decodeColor(String value, Color fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Color.decode(value);
+        } catch (NumberFormatException _) {
+            return fallback;
+        }
     }
 
     public static void applyFontPreferences(Map<String, String> preferences, RSyntaxTextArea rSyntaxTextArea) {

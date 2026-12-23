@@ -108,7 +108,7 @@
         <style token="VARIABLE" fg="9cdcfe" bold="true" />
 
         <!-- Whitespace -->
-        <style token="WHITESPACE" fg="d4d4d4" />
+        <style token="WHITESPACE" fg="555555" />
 
         <!-- Error tokens -->
         <style token="ERROR_IDENTIFIER" fg="d4d4d4" bg="5a1e1e" />

@@ -7,7 +7,6 @@
 
 package org.jd.gui.view;
 
-import static org.jd.gui.util.ImageUtil.newImageIcon;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_HIGHLIGHT;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_MATCH_CASE;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_NEXT;
@@ -16,16 +15,16 @@ import static org.jd.gui.util.KeyBindings.Binding.FIND_REGEX;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_WHOLE_WORD;
 import static org.jd.gui.util.KeyBindings.Binding.FIND_WRAP_AROUND;
 
+import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.Insets;
 import java.util.Map;
-import java.util.MissingResourceException;
-import java.util.ResourceBundle;
-
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.ActionMap;
+import javax.swing.Box;
 import javax.swing.InputMap;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
@@ -35,9 +34,9 @@ import javax.swing.text.JTextComponent;
 
 import org.jd.gui.util.KeyBindings;
 import org.jd.gui.util.KeyBindings.Binding;
+import org.jd.gui.view.component.diff.DiffIcon;
 
 public final class SearchUIOptions {
-    private static final String NETBEANS_BUNDLE = "org.netbeans.modules.editor.search.Bundle";
     private static final String DEFAULT_INCREMENTAL_SEARCH_TOOLTIP = "Search Text";
     private static final String DEFAULT_SELECT_ALL_TOOLTIP = "Place a selection around all occurrences in the editor";
 
@@ -54,11 +53,11 @@ public final class SearchUIOptions {
 
     public SearchUIOptions(Map<String, String> preferences, ActionListener findWithOptionsActionListener) {
         this.preferences = preferences != null ? preferences : Map.of();
-        this.matchCaseButton = createToggleIconButton("matchCase.png", getOptionTooltip("TT_MatchCase", "Match case"));
-        this.wholeWordButton = createToggleIconButton("wholeWord.png", getOptionTooltip("TT_WholeWords", "Whole word"));
-        this.regexButton = createToggleIconButton("regexp.png", getOptionTooltip("TT_Regexp", "Regular expression"));
-        this.markAllButton = createToggleIconButton("highlight.png", getOptionTooltip("TT_Highlight", "Highlight matches"));
-        this.wrapButton = createToggleIconButton("wrapAround.png", getOptionTooltip("TT_WrapAround", "Wrap Around"));
+        this.matchCaseButton = createToggleIconButton(DiffIcon.MATCH_CASE, "Match case");
+        this.wholeWordButton = createToggleIconButton(DiffIcon.WHOLE_WORD, "Match whole word");
+        this.regexButton = createToggleIconButton(DiffIcon.REGEX, "Regular expression");
+        this.markAllButton = createToggleIconButton(DiffIcon.HIGHLIGHT_ALL, "Highlight all");
+        this.wrapButton = createToggleIconButton(DiffIcon.WRAP, "Wrap around");
         refreshTooltips(this.preferences);
         addOptionsChangeListener(findWithOptionsActionListener);
     }
@@ -67,20 +66,31 @@ public final class SearchUIOptions {
         this(Map.of(), null);
     }
 
-    private JToggleButton createToggleIconButton(String iconPath, String tooltip) {
-        JToggleButton button = new JToggleButton();
+    private JToggleButton createToggleIconButton(DiffIcon icon, String tooltip) {
+        JToggleButton button = icon.toggle();
         button.setFocusPainted(false);
+        button.setMargin(new Insets(2, 2, 2, 2));
+        button.setAlignmentY(Component.CENTER_ALIGNMENT);
+        button.putClientProperty("FlatLaf.style", "focusWidth: 0");
         button.setToolTipText(tooltip);
-        button.setIcon(newImageIcon("/org/netbeans/modules/editor/search/resources/" + iconPath));
+        button.getAccessibleContext().setAccessibleName(tooltip);
         return button;
     }
 
     public void attachTo(Container container) {
-        container.add(matchCaseButton);
-        container.add(wholeWordButton);
-        container.add(regexButton);
-        container.add(markAllButton);
-        container.add(wrapButton);
+        attachTo(container, 0);
+    }
+
+    public void attachTo(Container container, int gap) {
+        JToggleButton[] buttons = {
+            matchCaseButton, wholeWordButton, regexButton, markAllButton, wrapButton
+        };
+        for (JToggleButton button : buttons) {
+            if (gap > 0) {
+                container.add(Box.createHorizontalStrut(gap));
+            }
+            container.add(button);
+        }
     }
 
     public void addOptionsChangeListener(ActionListener listener) {
@@ -166,12 +176,14 @@ public final class SearchUIOptions {
         });
     }
 
+    @SuppressWarnings("java:S3400")
     public static String getFindNextLabel() {
-        return getMessage("CTL_FindNext", "Next");
+        return "Next";
     }
 
+    @SuppressWarnings("java:S3400")
     public static String getFindPreviousLabel() {
-        return getMessage("CTL_FindPrevious", "Previous");
+        return "Previous";
     }
 
     public static String getIncrementalSearchTooltip() {
@@ -188,28 +200,16 @@ public final class SearchUIOptions {
     }
 
     public static String getSelectAllTooltip() {
-        return getMessage("TOOLTIP_SelectAllText", DEFAULT_SELECT_ALL_TOOLTIP);
-    }
-
-    private static String getMessage(String key, String fallback) {
-        try {
-            return ResourceBundle.getBundle(NETBEANS_BUNDLE).getString(key);
-        } catch (MissingResourceException _) {
-            return fallback;
-        }
-    }
-
-    private String getOptionTooltip(String key, String label) {
-        return getMessage(key, label);
+        return DEFAULT_SELECT_ALL_TOOLTIP;
     }
 
     public void refreshTooltips(Map<String, String> preferences) {
         this.preferences = preferences != null ? preferences : Map.of();
-        matchCaseButton.setToolTipText(buildOptionTooltip("TT_MatchCase", "Match case", FIND_MATCH_CASE));
-        wholeWordButton.setToolTipText(buildOptionTooltip("TT_WholeWords", "Whole word", FIND_WHOLE_WORD));
-        regexButton.setToolTipText(buildOptionTooltip("TT_Regexp", "Regular expression", FIND_REGEX));
-        markAllButton.setToolTipText(buildOptionTooltip("TT_Highlight", "Highlight matches", FIND_HIGHLIGHT));
-        wrapButton.setToolTipText(buildOptionTooltip("TT_WrapAround", "Wrap Around", FIND_WRAP_AROUND));
+        matchCaseButton.setToolTipText(buildOptionTooltip("Match case", FIND_MATCH_CASE));
+        wholeWordButton.setToolTipText(buildOptionTooltip("Match whole word", FIND_WHOLE_WORD));
+        regexButton.setToolTipText(buildOptionTooltip("Regular expression", FIND_REGEX));
+        markAllButton.setToolTipText(buildOptionTooltip("Highlight all", FIND_HIGHLIGHT));
+        wrapButton.setToolTipText(buildOptionTooltip("Wrap around", FIND_WRAP_AROUND));
     }
 
     public static void bindSearchNavigationKeyStrokes(
@@ -248,8 +248,8 @@ public final class SearchUIOptions {
         });
     }
 
-    private String buildOptionTooltip(String key, String fallbackLabel, Binding binding) {
-        String label = stripShortcutSuffix(getMessage(key, fallbackLabel));
+    private String buildOptionTooltip(String fallbackLabel, Binding binding) {
+        String label = stripShortcutSuffix(fallbackLabel);
         KeyStroke keyStroke = KeyBindings.getConfiguredKeyStroke(preferences, binding);
         return keyStroke == null ? label : label + " (" + KeyBindings.toDisplayText(keyStroke) + ")";
     }
@@ -311,5 +311,33 @@ public final class SearchUIOptions {
 
     public boolean isWrapButtonSelected() {
         return wrapButton.isSelected();
+    }
+
+    public void setMarkAllButtonSelected(boolean selected) {
+        markAllButton.setSelected(selected);
+    }
+
+    public void setWrapButtonSelected(boolean selected) {
+        wrapButton.setSelected(selected);
+    }
+
+    public void doClickRegex() {
+        regexButton.doClick(0);
+    }
+
+    public void doClickMatchCase() {
+        matchCaseButton.doClick(0);
+    }
+
+    public void doClickWholeWord() {
+        wholeWordButton.doClick(0);
+    }
+
+    public void doClickWrap() {
+        wrapButton.doClick(0);
+    }
+
+    public void doClickMarkAll() {
+        markAllButton.doClick(0);
     }
 }
