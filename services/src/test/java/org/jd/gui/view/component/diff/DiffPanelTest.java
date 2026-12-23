@@ -680,17 +680,17 @@ class DiffPanelTest {
 
 
 	@Test
-	void coalescesBracePlacementDeleteAndInsertIntoSingleUpdate() throws Exception {
-		String left = "{\n    int a = 1;\n    int b = 2;\n}";
-		String right = "    int a = 1;\n{\n    int b = 2;\n}";
+	void coalescesDeleteAndChangeWhenIgnoringWhitespaceReflow() throws Exception {
+		String left = "return foo(\n    bar,\n    baz);\n\nint x = (a + b);";
+		String right = "return foo(bar, baz);\nint x = a + b;";
 		compare(() -> panel.setLeftAndRight(left, JAVA, "Original", right, JAVA, "Revised"));
 		SwingUtilities.invokeAndWait(() -> {
 			assertNull(panel.getFailure());
 			assertEquals(1, panel.getDifferences().size());
 			Difference d = panel.getDifferences().get(0);
-			assertEquals(0, d.getLeftStart());
-			assertEquals(2, d.getLeftEnd());
-			assertEquals(0, d.getRightStart());
+			assertEquals(4, d.getLeftStart());
+			assertEquals(5, d.getLeftEnd());
+			assertEquals(1, d.getRightStart());
 			assertEquals(2, d.getRightEnd());
 		});
 	}
@@ -724,6 +724,42 @@ class DiffPanelTest {
 		});
 		compare(() -> checkbox("Ignore whitespace").doClick(0));
 		SwingUtilities.invokeAndWait(() -> assertEquals(2, panel.getDifferences().size()));
+	}
+
+
+	@Test
+	void ignoresBracePlacementAcrossAllAlgorithmsWhenIgnoringWhitespace() throws Exception {
+		String kr = "if (a) {\n    x();\n} else {\n    y();\n}";
+		String allman = "if (a)\n{\n    x();\n}\nelse\n{\n    y();\n}";
+		for (DiffAlgorithmType type : DiffAlgorithmType.values()) {
+			compare(() -> {
+				panel.setDiffAlgorithm(type.create());
+				panel.setLeftAndRight(kr, JAVA, "K&R", allman, JAVA, "Allman");
+			});
+			SwingUtilities.invokeAndWait(() -> {
+				assertNull(panel.getFailure());
+				assertTrue(panel.getDifferences().isEmpty(), type + " should ignore brace placement");
+			});
+		}
+		compare(() -> checkbox("Ignore whitespace").doClick(0));
+		SwingUtilities.invokeAndWait(() -> assertFalse(panel.getDifferences().isEmpty()));
+	}
+
+
+	@Test
+	void trimsOpeningBracePlacementAdjacentToRealDiff() throws Exception {
+		String left = "if (a) {\n    return ((x + y));\n}";
+		String right = "if (a)\n{\n    return (x + y);\n}";
+		compare(() -> panel.setLeftAndRight(left, JAVA, "V0", right, JAVA, "V1"));
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertEquals(1, panel.getDifferences().size());
+			Difference d = panel.getDifferences().get(0);
+			assertEquals(1, d.getLeftStart());
+			assertEquals(2, d.getLeftEnd());
+			assertEquals(2, d.getRightStart());
+			assertEquals(3, d.getRightEnd());
+		});
 	}
 
 
@@ -1038,6 +1074,44 @@ class DiffPanelTest {
 				layoutAndCollect(nested, areas);
 			}
 		}
+	}
+
+
+	@Test
+	void switchesAlgorithmViaComboBoxWithoutPersisting() throws Exception {
+		java.util.Map<String, String> prefs = new java.util.HashMap<>();
+		prefs.put(org.jd.gui.util.decompiler.GuiPreferences.DIFF_ALGORITHM_KEY, DiffAlgorithmType.MYERS.name());
+		compare(() -> {
+			panel.setPreferences(prefs);
+			panel.setLeftAndRight("a\nb\nc", JAVA, "Original", "a\nX\nc", JAVA, "Revised");
+		});
+		compare(() -> {
+			javax.swing.JComboBox<?> combo = algorithmComboBox();
+			assertEquals(DiffAlgorithmType.values().length, combo.getItemCount());
+			assertEquals(DiffAlgorithmType.MYERS, combo.getSelectedItem());
+			combo.setSelectedItem(DiffAlgorithmType.PATIENCE);
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertEquals(1, panel.getDifferences().size());
+			assertEquals(DiffAlgorithmType.PATIENCE, algorithmComboBox().getSelectedItem());
+			assertEquals(DiffAlgorithmType.MYERS.name(),
+				prefs.get(org.jd.gui.util.decompiler.GuiPreferences.DIFF_ALGORITHM_KEY));
+		});
+		compare(() -> panel.setDiffAlgorithm(new HistogramDiffAlgorithm()));
+		SwingUtilities.invokeAndWait(() ->
+			assertEquals(DiffAlgorithmType.HISTOGRAM, algorithmComboBox().getSelectedItem()));
+	}
+
+
+	private javax.swing.JComboBox<?> algorithmComboBox() {
+		BorderLayout layout = (BorderLayout)panel.getLayout();
+		JPanel navigation = (JPanel)layout.getLayoutComponent(BorderLayout.NORTH);
+		return Arrays.stream(navigation.getComponents())
+			.filter(javax.swing.JComboBox.class::isInstance)
+			.map(javax.swing.JComboBox.class::cast)
+			.findFirst()
+			.orElseThrow();
 	}
 
 

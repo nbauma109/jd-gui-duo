@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -70,17 +71,23 @@ public class DiffPanel extends JPanel {
 	private final JButton previous = DiffIcon.PREVIOUS.button("Previous");
 	private final JButton next = DiffIcon.NEXT.button("Next");
 	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace", true);
+	private final JComboBox<DiffAlgorithmType> algorithmSelector = new JComboBox<>(DiffAlgorithmType.values());
 	private final JLabel status = new JLabel("Select two texts");
+	private boolean updatingAlgorithmSelector;
 	private static final int MAX_INLINE_DIFF_CHARS = 2000;
 	private static final int MAX_INLINE_DIFF_TOKENS = 400;
 	private static final int MAX_INLINE_WORK_PER_REFRESH = 1_000_000;
 	private transient DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
-	private transient SwingWorker<List<Difference>, Void> worker;
+	private transient SwingWorker<ComparisonResult, Void> worker;
 	private transient List<Difference> differences = List.of();
+	private transient List<Difference> allDifferences = List.of();
+
+	private record ComparisonResult(List<Difference> all, List<Difference> visible) {}
 	private int current = -1;
 	private boolean syncing;
 	private Side lastScrolled = left;
 	private Throwable failure;
+	private int pendingRestoreScrollY = -1;
 	private Color addedFill;
 	private Color removedFill;
 	private Color changedFill;
@@ -107,8 +114,25 @@ public class DiffPanel extends JPanel {
 			right.showWhitespace(whitespace.isSelected());
 		});
 		navigation.add(whitespace);
-		ignoreWhitespace.addItemListener(e -> refresh());
+		ignoreWhitespace.addItemListener(e -> {
+			pendingRestoreScrollY = left.scroll.getVerticalScrollBar().getValue();
+			refresh();
+		});
 		navigation.add(ignoreWhitespace);
+		algorithmSelector.setToolTipText("Diff algorithm (temporary for this window)");
+		algorithmSelector.getAccessibleContext().setAccessibleName("Diff algorithm");
+		algorithmSelector.addActionListener(e -> {
+			if (updatingAlgorithmSelector) {
+				return;
+			}
+			DiffAlgorithmType selected = (DiffAlgorithmType) algorithmSelector.getSelectedItem();
+			if (selected != null) {
+				pendingRestoreScrollY = left.scroll.getVerticalScrollBar().getValue();
+				algorithm = selected.create();
+				refresh();
+			}
+		});
+		navigation.add(algorithmSelector);
 		add(navigation, BorderLayout.NORTH);
 		add(split);
 		add(overview, BorderLayout.LINE_END);
@@ -259,7 +283,27 @@ public class DiffPanel extends JPanel {
 
 	public void setDiffAlgorithm(DiffAlgorithm algorithm) {
 		this.algorithm = Objects.requireNonNull(algorithm);
+		syncAlgorithmSelector(algorithm);
 		refresh();
+	}
+
+
+	private void syncAlgorithmSelector(DiffAlgorithm algorithm) {
+		DiffAlgorithmType type = switch (algorithm) {
+			case MyersDiffAlgorithm _ -> DiffAlgorithmType.MYERS;
+			case HuntSzymanskiDiffAlgorithm _ -> DiffAlgorithmType.HUNT_SZYMANSKI;
+			case PatienceDiffAlgorithm _ -> DiffAlgorithmType.PATIENCE;
+			case HistogramDiffAlgorithm _ -> DiffAlgorithmType.HISTOGRAM;
+			default -> null;
+		};
+		if (type != null && algorithmSelector.getSelectedItem() != type) {
+			updatingAlgorithmSelector = true;
+			try {
+				algorithmSelector.setSelectedItem(type);
+			} finally {
+				updatingAlgorithmSelector = false;
+			}
+		}
 	}
 
 
@@ -277,6 +321,7 @@ public class DiffPanel extends JPanel {
 			String revised, String revisedStyle, String revisedTitle) {
 		Objects.requireNonNull(original, "original");
 		Objects.requireNonNull(revised, "revised");
+		pendingRestoreScrollY = -1;
 		left.setContent(original, originalStyle, originalTitle);
 		right.setContent(revised, revisedStyle, revisedTitle);
 		refresh();
@@ -291,6 +336,7 @@ public class DiffPanel extends JPanel {
 	 * @param title Heading.
 	 */
 	public void setLeft(String text, String style, String title) {
+		pendingRestoreScrollY = -1;
 		left.setContent(text, style, title);
 		refresh();
 	}
@@ -304,6 +350,7 @@ public class DiffPanel extends JPanel {
 	 * @param title Heading.
 	 */
 	public void setRight(String text, String style, String title) {
+		pendingRestoreScrollY = -1;
 		right.setContent(text, style, title);
 		refresh();
 	}
@@ -393,6 +440,7 @@ public class DiffPanel extends JPanel {
 		}
 		failure = null;
 		differences = List.of();
+		allDifferences = List.of();
 		current = -1;
 		previous.setEnabled(false);
 		next.setEnabled(false);
@@ -419,22 +467,23 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	private SwingWorker<List<Difference>, Void> createWorker(List<String> a, List<String> b,
+	private SwingWorker<ComparisonResult, Void> createWorker(List<String> a, List<String> b,
 			boolean ignore, DiffAlgorithm strategy, boolean alignXml) {
 		return new SwingWorker<>() {
 			@Override
-			protected List<Difference> doInBackground() {
+			protected ComparisonResult doInBackground() {
 				List<String> original = ignore ? withoutWhitespace(a) : a;
 				List<String> revised = ignore ? withoutWhitespace(b) : b;
-				List<Difference> result = List.copyOf(strategy.compare(original, revised));
+				List<Difference> all = List.copyOf(strategy.compare(original, revised));
 				if (alignXml) {
-					result = XmlDiffAlignment.align(a, b, result);
+					all = XmlDiffAlignment.align(a, b, all);
 				}
-				else if (strategy == DEFAULT_ALGORITHM) {
-					result = coalesceBracePlacement(a, b, result);
+				else if (ignore) {
+					all = coalesceReflowEdits(original, revised, all);
 				}
-				validateRanges(result, a.size(), b.size());
-				return result;
+				validateRanges(all, a.size(), b.size());
+				List<Difference> visible = ignore ? dropWhitespaceOnly(original, revised, all) : all;
+				return new ComparisonResult(all, visible);
 			}
 
 			@Override
@@ -445,12 +494,14 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	private void finishComparison(SwingWorker<List<Difference>, Void> source) {
+	private void finishComparison(SwingWorker<ComparisonResult, Void> source) {
 		if (worker != source) {
 			return;
 		}
 		try {
-			display(source.get());
+			ComparisonResult result = source.get();
+			allDifferences = result.all();
+			display(result.visible());
 		} catch (ExecutionException e) {
 			failure = e.getCause();
 		} catch (InterruptedException e) {
@@ -459,12 +510,31 @@ public class DiffPanel extends JPanel {
 		}
 		if (failure != null) {
 			status.setText("Comparison failed");
+			pendingRestoreScrollY = -1;
 		}
 		worker = null;
-		if (differences.isEmpty()) {
+		if (pendingRestoreScrollY >= 0) {
+			restoreScrollPosition();
+		}
+		else if (differences.isEmpty()) {
 			sync(lastScrolled, lastScrolled == left ? right : left);
 		}
 		firePropertyChange("comparing", true, false);
+	}
+
+
+	private void restoreScrollPosition() {
+		int savedY = pendingRestoreScrollY;
+		pendingRestoreScrollY = -1;
+		syncing = true;
+		try {
+			left.scroll.getVerticalScrollBar().setValue(savedY);
+		} finally {
+			syncing = false;
+		}
+		sync(left, right);
+		split.repaint();
+		overview.repaint();
 	}
 
 
@@ -488,10 +558,10 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	// Merge a pure deletion and pure insertion separated by a small unchanged gap
-	// when the edit involves braces, avoiding split delete/insert hunks on brace
-	// placement differences (e.g. JD-Core V0 vs V1).
-	private static List<Difference> coalesceBracePlacement(List<String> left, List<String> right,
+	// Merge a pure deletion/insertion with a nearby edit when the combined
+	// whitespace-normalized range matches across line breaks (e.g. wrapped
+	// signatures, chained calls, or brace placement differences).
+	private static List<Difference> coalesceReflowEdits(List<String> original, List<String> revised,
 			List<Difference> changes) {
 		if (changes.size() < 2) {
 			return changes;
@@ -500,33 +570,36 @@ public class DiffPanel extends JPanel {
 		int i = 0;
 		while (i < changes.size()) {
 			Difference curr = changes.get(i);
-			if (i + 1 < changes.size() && shouldCoalesceBraceEdit(left, right, curr, changes.get(i + 1))) {
-				Difference following = changes.get(i + 1);
-				result.add(new Difference(curr.getLeftStart(), following.getLeftEnd(),
-					curr.getRightStart(), following.getRightEnd()));
-				i += 2;
+			if (i + 1 < changes.size()) {
+				Difference merged = tryCoalesceReflowEdit(original, revised, curr, changes.get(i + 1));
+				if (merged != null) {
+					result.add(merged);
+					i += 2;
+					continue;
+				}
 			}
-			else {
-				result.add(curr);
-				i++;
-			}
+			result.add(curr);
+			i++;
 		}
 		return result.size() == changes.size() ? changes : List.copyOf(result);
 	}
 
 
-	private static boolean shouldCoalesceBraceEdit(List<String> left, List<String> right,
+	private static Difference tryCoalesceReflowEdit(List<String> original, List<String> revised,
 			Difference first, Difference second) {
-		boolean opposite = (isPureDelete(first) && isPureInsert(second))
-			|| (isPureInsert(first) && isPureDelete(second));
-		if (!opposite) {
-			return false;
-		}
 		int gap = second.getLeftStart() - first.getLeftEnd();
 		if (gap <= 0 || gap > 2) {
-			return false;
+			return null;
 		}
-		return containsBrace(left, right, first) || containsBrace(left, right, second);
+		boolean canMerge = (isPureDelete(first) && !isPureDelete(second))
+			|| (isPureInsert(first) && !isPureInsert(second));
+		if (!canMerge) {
+			return null;
+		}
+		Difference merged = new Difference(first.getLeftStart(), second.getLeftEnd(),
+			first.getRightStart(), second.getRightEnd());
+		Difference trimmed = trimWhitespaceEdges(original, revised, merged);
+		return trimmed != merged ? merged : null;
 	}
 
 
@@ -540,17 +613,131 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	private static boolean containsBrace(List<String> left, List<String> right, Difference d) {
-		List<String> lines = isPureDelete(d) ? left : right;
-		int start = isPureDelete(d) ? d.getLeftStart() : d.getRightStart();
-		int end = isPureDelete(d) ? d.getLeftEnd() : d.getRightEnd();
-		for (int i = start; i < end; i++) {
-			String line = lines.get(i);
-			if (line.indexOf('{') >= 0 || line.indexOf('}') >= 0) {
-				return true;
+	// Trim leading and trailing line groups whose joined non-whitespace text
+	// matches across line breaks. If the entire hunk matches, drop it completely.
+	private static List<Difference> dropWhitespaceOnly(List<String> original, List<String> revised,
+			List<Difference> changes) {
+		List<Difference> filtered = new ArrayList<>(changes.size());
+		for (Difference d : changes) {
+			Difference trimmed = trimWhitespaceEdges(original, revised, d);
+			if (trimmed != null) {
+				filtered.add(trimmed);
 			}
 		}
-		return false;
+		return filtered.equals(changes) ? changes : List.copyOf(filtered);
+	}
+
+
+	private static Difference trimWhitespaceEdges(List<String> original, List<String> revised, Difference d) {
+		int ls = d.getLeftStart();
+		int le = d.getLeftEnd();
+		int rs = d.getRightStart();
+		int re = d.getRightEnd();
+
+		// Trim matching leading line groups across line breaks.
+		while (ls < le && rs < re) {
+			int[] trimmedStart = matchLeadingLineGroup(original, ls, le, revised, rs, re);
+			if (trimmedStart == null) {
+				break;
+			}
+			ls = trimmedStart[0];
+			rs = trimmedStart[1];
+		}
+		// Trim matching trailing line groups across line breaks.
+		while (ls < le && rs < re) {
+			int[] prev = matchTrailingLineGroup(original, ls, le, revised, rs, re);
+			if (prev == null) {
+				break;
+			}
+			le = prev[0];
+			re = prev[1];
+		}
+		// Trim blank lines left at the edges of a replacement hunk.
+		if (ls < le && rs < re) {
+			while (ls < le && original.get(ls).isEmpty()) {
+				ls++;
+			}
+			while (rs < re && revised.get(rs).isEmpty()) {
+				rs++;
+			}
+			while (ls < le && original.get(le - 1).isEmpty()) {
+				le--;
+			}
+			while (rs < re && revised.get(re - 1).isEmpty()) {
+				re--;
+			}
+		}
+		if (ls == le && rs == re) {
+			return null;
+		}
+		if (ls == d.getLeftStart() && le == d.getLeftEnd() && rs == d.getRightStart() && re == d.getRightEnd()) {
+			return d;
+		}
+		return new Difference(ls, le, rs, re);
+	}
+
+
+	private static int[] matchLeadingLineGroup(List<String> original, int ls, int le,
+			List<String> revised, int rs, int re) {
+		StringBuilder leftBuf = new StringBuilder(original.get(ls));
+		StringBuilder rightBuf = new StringBuilder(revised.get(rs));
+		int i = ls + 1;
+		int j = rs + 1;
+		while (true) {
+			int cmp = compareBuffers(leftBuf, rightBuf);
+			if (cmp == 0) {
+				return new int[] {i, j};
+			}
+			if (cmp == Integer.MAX_VALUE) {
+				return null;
+			}
+			if (cmp < 0 && i < le) {
+				leftBuf.append(original.get(i++));
+			}
+			else if (cmp > 0 && j < re) {
+				rightBuf.append(revised.get(j++));
+			}
+			else {
+				return null;
+			}
+		}
+	}
+
+
+	private static int[] matchTrailingLineGroup(List<String> original, int ls, int le,
+			List<String> revised, int rs, int re) {
+		String leftAcc = original.get(le - 1);
+		String rightAcc = revised.get(re - 1);
+		int i = le - 1;
+		int j = re - 1;
+		while (true) {
+			if (leftAcc.equals(rightAcc)) {
+				return new int[] {i, j};
+			}
+			if (leftAcc.length() < rightAcc.length() && rightAcc.endsWith(leftAcc) && i > ls) {
+				leftAcc = original.get(--i) + leftAcc;
+			}
+			else if (rightAcc.length() < leftAcc.length() && leftAcc.endsWith(rightAcc) && j > rs) {
+				rightAcc = revised.get(--j) + rightAcc;
+			}
+			else {
+				return null;
+			}
+		}
+	}
+
+
+	private static int compareBuffers(CharSequence a, CharSequence b) {
+		int min = Math.min(a.length(), b.length());
+		for (int k = 0; k < min; k++) {
+			if (a.charAt(k) != b.charAt(k)) {
+				return Integer.MAX_VALUE;
+			}
+		}
+		if (a.length() == b.length()) {
+			return 0;
+		}
+		return a.length() < b.length() ? -1 : 1;
 	}
 
 
@@ -577,6 +764,13 @@ public class DiffPanel extends JPanel {
 		right.updateHighlights();
 		if (result.isEmpty()) {
 			status.setText("No differences");
+		}
+		else if (pendingRestoreScrollY >= 0) {
+			int topLine = pendingRestoreScrollY / Math.max(1, left.area.getLineHeight());
+			current = Math.min(firstMatching(d -> d.getLeftEnd() > topLine), result.size() - 1);
+			previous.setEnabled(current > 0);
+			next.setEnabled(current + 1 < result.size());
+			status.setText((current + 1) + " / " + result.size());
 		}
 		else {
 			selectDifference(0);
@@ -648,14 +842,15 @@ public class DiffPanel extends JPanel {
 
 	// Interpolate inside replacements and preserve the offset in unchanged runs.
 	double mapLine(double line, boolean fromLeft) {
-		if (differences.isEmpty()) {
+		List<Difference> mapping = allDifferences.isEmpty() ? differences : allDifferences;
+		if (mapping.isEmpty()) {
 			return line;
 		}
-		int index = firstMatching(d -> (fromLeft ? d.getLeftEnd() : d.getRightEnd()) > line);
-		if (index == differences.size()) {
+		int index = firstMatching(mapping, d -> (fromLeft ? d.getLeftEnd() : d.getRightEnd()) > line);
+		if (index == mapping.size()) {
 			return line + (fromLeft ? 1 : -1) * (right.lines.size() - left.lines.size());
 		}
-		Difference d = differences.get(index);
+		Difference d = mapping.get(index);
 		int start = fromLeft ? d.getLeftStart() : d.getRightStart();
 		int otherStart = fromLeft ? d.getRightStart() : d.getLeftStart();
 		if (line < start) {
@@ -669,11 +864,16 @@ public class DiffPanel extends JPanel {
 
 	// Both sets of coordinates are monotonic, including empty ranges.
 	private int firstMatching(Predicate<Difference> condition) {
+		return firstMatching(differences, condition);
+	}
+
+
+	private static int firstMatching(List<Difference> list, Predicate<Difference> condition) {
 		int low = 0;
-		int high = differences.size();
+		int high = list.size();
 		while (low < high) {
 			int mid = (low + high) >>> 1;
-			if (condition.test(differences.get(mid))) {
+			if (condition.test(list.get(mid))) {
 				high = mid;
 			}
 			else {
