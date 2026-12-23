@@ -56,7 +56,7 @@ public class CfgPanel extends JPanel {
     private static final Color BACKGROUND = new Color(0x2B2B2B);
     private static final Color ARROW = new Color(0x999999);
     private static final Color ARROW_TEXT = new Color(0xAAAAAA);
-    static final Color HIGHLIGHT = new Color(0x4FC3F7);
+    static final Color HIGHLIGHT = Color.BLUE;
     private static final Color GROUP_FILL = new Color(255, 255, 255, 18);
 
     private static final Font TITLE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
@@ -265,9 +265,7 @@ public class CfgPanel extends JPanel {
             // the highlighted arrow last, above the other arrows
             arrows.keySet().stream().filter(ends -> !ends.equals(hovered)).forEach(ends -> paintArrow(g2, ends.get(0), ways.get(ends)));
             if (hovered != null) {
-                g2.setStroke(new BasicStroke(2.5f));
                 paintArrow(g2, HIGHLIGHT, hovered.get(0), ways.get(hovered));
-                g2.setStroke(new BasicStroke());
             }
             nodes.stream().filter(node -> node.children.isEmpty()).forEach(node -> paintNode(g2, node));
             labelAreas().forEach((ends, area) -> paintLabel(g2, ends.equals(hovered) ? HIGHLIGHT : ARROW_TEXT, area, arrows.get(ends)));
