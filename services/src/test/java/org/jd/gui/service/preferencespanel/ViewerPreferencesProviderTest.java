@@ -10,7 +10,6 @@ package org.jd.gui.service.preferencespanel;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -117,15 +116,8 @@ class ViewerPreferencesProviderTest {
     }
 
     private static JComboBox<?> fontFamilyComboBox(ViewerPreferencesProvider provider) {
-        JComboBox<?> comboBox = null;
-        for (Component component : provider.getComponents()) {
-            if (component instanceof JComboBox<?>) {
-                assertEquals(null, comboBox, "Expected one font-family selector");
-                comboBox = (JComboBox<?>) component;
-            }
-        }
-        assertNotNull(comboBox, "Expected a font-family selector");
-        return comboBox;
+        assertNotNull(provider.fontFamilyComboBox, "Expected a font-family selector");
+        return provider.fontFamilyComboBox;
     }
 
     private static boolean containsItem(JComboBox<?> comboBox, String item) {

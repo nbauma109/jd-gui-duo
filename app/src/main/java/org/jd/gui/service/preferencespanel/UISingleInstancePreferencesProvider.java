@@ -16,7 +16,7 @@ import java.util.Map;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
 
 /**
  * Single instance is the default mode on Mac OSX, so this panel is not activated.

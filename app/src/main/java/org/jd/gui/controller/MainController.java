@@ -74,7 +74,7 @@ import org.jd.gui.util.swing.SwingUtil;
 import org.jd.gui.view.MainView;
 import org.jd.gui.view.component.DynamicPage;
 import org.jd.util.SHA1Util;
-import org.netbeans.modules.editor.java.JavaKit;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 
 import com.heliosdecompiler.transformerapi.StandardTransformers;
 import com.heliosdecompiler.transformerapi.common.Loader;
@@ -133,14 +133,15 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import javax.swing.TransferHandler;
 import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.filechooser.FileSystemView;
 
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V0;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 
-import de.cismet.custom.visualdiff.DiffPanel;
-import de.cismet.custom.visualdiff.PlatformService;
+import org.jd.gui.util.PlatformService;
+import org.jd.gui.view.component.diff.DiffPanel;
 import jd.core.ClassUtil;
 import jd.core.DecompilationResult;
 import jd.core.preferences.Preferences;
@@ -400,11 +401,13 @@ public class MainController implements API {
 	                DecompilationResult resultV1 = StandardTransformers.decompile(apiLoader, entryInternalName, preferences, ENGINE_JD_CORE_V1);
 	                String entryPath = entry.getPath();
 					JFrame diffFrame = new JFrame("Comparison view for class " + entryPath);
+					diffFrame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 	                ImageUtil.addJDIconsToFrame(diffFrame);
-	                DiffPanel diffPanel = new DiffPanel(diffFrame);
+	                DiffPanel diffPanel = new DiffPanel();
+                    ThemeUtil.applyTheme(getPreferences(), diffPanel);
                     String contentLeft = resultV0.getDecompiledOutput();
                     String contentRight = resultV1.getDecompiledOutput();
-                    diffPanel.setLeftAndRight(contentLeft, JavaKit.JAVA_MIME_TYPE, entryPath + " (JD-Core V0)", contentRight, JavaKit.JAVA_MIME_TYPE, entryPath + " (JD-Core V1)");
+                    diffPanel.setLeftAndRight(contentLeft, SyntaxConstants.SYNTAX_STYLE_JAVA, entryPath + " (JD-Core V0)", contentRight, SyntaxConstants.SYNTAX_STYLE_JAVA, entryPath + " (JD-Core V1)");
                     diffFrame.getContentPane().add(diffPanel);
                     Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
                     diffFrame.setLocation((int) Math.round(screenSize.getWidth() / 6.0), (int) Math.round(screenSize.getHeight() / 6.0));
