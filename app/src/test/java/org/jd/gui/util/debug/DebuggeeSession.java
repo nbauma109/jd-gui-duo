@@ -106,7 +106,9 @@ final class DebuggeeSession implements AutoCloseable {
                 throw new IllegalStateException("The debuggee never reached breakHere()");
             }
             for (Event event : events) {
-                if (event instanceof MethodEntryEvent hit && "breakHere".equals(hit.method().name())) {
+                // the loop also calls breakHere() itself, and may be there first: wait for the call from hold()
+                if (event instanceof MethodEntryEvent hit && "breakHere".equals(hit.method().name())
+                        && "hold".equals(hit.thread().frame(1).location().method().name())) {
                     int main = frameIndexOfMain(hit.thread()); // before the request goes: deleting it may let the thread run
                     // the calls the evaluator makes in the debuggee must not stop it again
                     vm.eventRequestManager().deleteEventRequest(entry);
@@ -117,7 +119,7 @@ final class DebuggeeSession implements AutoCloseable {
         }
     }
 
-    /** The frame of main: the stack is breakHere, then hold or main (the program calls hold first, then breakHere itself). */
+    /** The frame of main: the stack is breakHere, hold, then main. */
     private static int frameIndexOfMain(ThreadReference thread) throws com.sun.jdi.IncompatibleThreadStateException {
         int index = 0;
         for (com.sun.jdi.StackFrame frame : thread.frames()) {
