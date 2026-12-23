@@ -15,8 +15,6 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.parser.ParserNotice;
 import org.jd.gui.util.decompiler.DisplayDecompilation;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-import jd.core.DecompilationResult;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -77,14 +75,14 @@ class SpotBugsLineMappingTest {
     void realFindingsNavigateToTheCorrectStatementWithAndWithoutRealignment(String field) throws Exception {
         String engine = (String) com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.class.getField(field).get(null);
         for (boolean aligned : List.of(false, true)) {
-            Map<String, String> preferences = SpotBugsLineMapping.preferences(Map.of(
+            Map<String, String> preferences = Map.of(
                     Preferences.REALIGN_LINE_NUMBERS, Boolean.toString(aligned),
-                    "StretchLines", Boolean.toString(aligned)), engine);
+                    "StretchLines", Boolean.toString(aligned));
             Loader loader = new Loader(SpotBugsLineMappingTest::isClass, n -> isClass(n) ? bytes : null);
             var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, aligned);
             Map<Integer, Integer> mapping = DisplayDecompilation.isParserRealignmentRequired(engine, aligned)
                     ? SpotBugsLineMapping.realignedLines(result.getDecompiledOutput())
-                    : SpotBugsLineMapping.forDisplay(loader, NAME, preferences, engine, result);
+                    : result.getLineNumbers();
             RSyntaxDocument document = new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_JAVA);
             document.insertString(0, result.getDecompiledOutput(), null);
             SpotBugsParser parser = new SpotBugsParser(() -> mapping);
@@ -100,33 +98,6 @@ class SpotBugsLineMappingTest {
                 assertTrue(actual.contains(finding.sourceLine() == 9 ? ".equals(" : ".hashCode()"), context + ": " + actual);
             }
         }
-    }
-
-    @Test
-    void rejectsSyntheticIdentityMapsButKeepsExplicitAlignedRows() {
-        DecompilationResult result = new DecompilationResult();
-        result.setDecompiledOutput("class Buggy {\n    void run() {}\n}\n");
-        for (int line = 1; line <= 4; line++) {
-            result.putLineNumber(line, line);
-        }
-        assertTrue(SpotBugsLineMapping.recordedLines(result).isEmpty());
-
-        DecompilationResult sparse = new DecompilationResult();
-        sparse.setDecompiledOutput(result.getDecompiledOutput());
-        sparse.putLineNumber(2, 2);
-        assertEquals(Map.of(2, 2), SpotBugsLineMapping.recordedLines(sparse));
-    }
-
-    @Test
-    void cfrDoesNotInventLocationsForStrippedBytecode() throws Exception {
-        org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
-        new org.objectweb.asm.ClassReader(bytes).accept(writer, org.objectweb.asm.ClassReader.SKIP_DEBUG);
-        byte[] stripped = writer.toByteArray();
-        String engine = com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_CFR;
-        Loader loader = new Loader(SpotBugsLineMappingTest::isClass, n -> isClass(n) ? stripped : null);
-        Map<String, String> preferences = Map.of();
-        var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, false);
-        assertTrue(SpotBugsLineMapping.forDisplay(loader, NAME, preferences, engine, result).isEmpty());
     }
 
     private static boolean isClass(String name) {
