@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
@@ -217,6 +218,8 @@ class CfgPanelTest {
         assertThat(panel.getToolTipText(event))
                 .contains("java.lang.IllegalStateException", "java.lang.IllegalArgumentException");
         assertThat(isHighlighted(panel)).isTrue();
+        assertThat(panel.createToolTip().getForeground()).isEqualTo(Color.BLACK);
+        assertThat(panel.createToolTip().getBackground()).isEqualTo(new Color(0xFFFFE1));
 
         move(panel, MouseEvent.MOUSE_EXITED, onLabel);
         assertThat(isHighlighted(panel)).isFalse();

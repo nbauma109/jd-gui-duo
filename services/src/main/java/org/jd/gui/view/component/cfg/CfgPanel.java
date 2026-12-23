@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import javax.swing.JPanel;
+import javax.swing.JToolTip;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
@@ -56,7 +57,9 @@ public class CfgPanel extends JPanel {
     private static final Color BACKGROUND = new Color(0x2B2B2B);
     private static final Color ARROW = new Color(0x999999);
     private static final Color ARROW_TEXT = new Color(0xAAAAAA);
-    static final Color HIGHLIGHT = Color.BLUE;
+    static final Color HIGHLIGHT = Color.WHITE;
+    /** The black on yellow of usual tooltips, whatever the look and feel. */
+    private static final Color TOOLTIP_BACKGROUND = new Color(0xFFFFE1);
     private static final Color GROUP_FILL = new Color(255, 255, 255, 18);
 
     private static final Font TITLE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
@@ -411,6 +414,15 @@ public class CfgPanel extends JPanel {
     public String getToolTipText(MouseEvent e) {
         List<Node> ends = catchArrowAt(toGraph(e));
         return ends == null ? null : "<html>" + String.join("<br>", caught.get(ends)) + "</html>";
+    }
+
+    @Override
+    public JToolTip createToolTip() {
+        JToolTip toolTip = super.createToolTip();
+        toolTip.setBackground(TOOLTIP_BACKGROUND);
+        toolTip.setForeground(Color.BLACK);
+        toolTip.setOpaque(true);
+        return toolTip;
     }
 
     private void hover(List<Node> ends) {
