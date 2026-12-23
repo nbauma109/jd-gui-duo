@@ -44,23 +44,42 @@ public final class SpotBugsParser extends AbstractParser {
         Map<Integer, Integer> displayLines = new HashMap<>();
         lineNumbers.get().forEach((display, source) -> {
             if (display > 0 && display <= lineCount && source > 0) {
-                displayLines.merge(source, display - 1, Math::min);
+                displayLines.merge(source, display, Math::min);
             }
         });
         for (Finding finding : findings) {
             Integer line = displayLines.get(finding.sourceLine());
             if (line != null) {
-                BugRankCategory severity = BugRankCategory.getRank(finding.rank());
-                String message = "SpotBugs [" + finding.type() + ", " + severity + ", rank "
-                        + finding.rank() + "]: " + finding.message();
-                DefaultParserNotice notice = new DefaultParserNotice(this, message, line);
-                notice.setLevel(Level.WARNING);
-                notice.setColor(color(severity));
-                notice.setShowInEditor(false);
-                result.addNotice(notice);
+                // ErrorStrip positions and groups notices using one-based line numbers.
+                // Supply the exact document offset for its click-to-navigate path.
+                int offset = doc.getDefaultRootElement().getElement(line - 1).getStartOffset();
+                result.addNotice(new Notice(this, finding, line, offset));
             }
         }
         return result;
+    }
+
+    static final class Notice extends DefaultParserNotice {
+        private final Finding finding;
+        private final BugRankCategory severity;
+
+        Notice(SpotBugsParser parser, Finding finding, int line, int offset) {
+            super(parser, "SpotBugs [" + finding.type() + ", " + BugRankCategory.getRank(finding.rank())
+                    + ", rank " + finding.rank() + "]: " + finding.message(), line, offset, 0);
+            this.finding = finding;
+            this.severity = BugRankCategory.getRank(finding.rank());
+            setLevel(Level.WARNING);
+            setColor(color(severity));
+            setShowInEditor(false);
+        }
+
+        Finding finding() {
+            return finding;
+        }
+
+        BugRankCategory severity() {
+            return severity;
+        }
     }
 
     static Color color(BugRankCategory severity) {

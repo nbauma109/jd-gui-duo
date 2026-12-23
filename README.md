@@ -260,7 +260,7 @@ Compiler reports errors and warnings. Choose whether you want to report them in 
 
 ## SpotBugs
 
-Enable **Show SpotBugs warnings** in **Help → Preferences → Decompiler → Class file** to analyze opened class files in the background. The right-hand editor overview gutter shows warning locations, with red (ranks 1–4), orange (5–9), yellow (10–14) and blue (15–20) markers. Hover over a marker to see the warning and rank; click it to navigate to the corresponding line. Multiple warnings on the same line share a marker, using the most severe SpotBugs rank.
+Enable **Show SpotBugs warnings** in **Help → Preferences → Decompiler → Class file** to analyze opened class files in the background. The right-hand editor overview gutter shows bug icons distinct from compiler rectangles, colored red (ranks 1–4), orange (5–9), yellow (10–14) or blue (15–20). Hover over a bug icon to see its detailed warning description and rank; click it to navigate to the corresponding line. Multiple SpotBugs warnings on the same line share a bug icon with the most severe rank; a compiler rectangle is still shown beside it when present.
 
 SpotBugs analyzes the original bytecode, not the decompiled Java text. Warnings without a known source line or corresponding decompiler line mapping are omitted. Analysis is limited to the opened class, with its local archive or class directory used for dependency resolution when available; missing dependencies can limit the results.
 

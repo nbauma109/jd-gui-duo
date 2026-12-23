@@ -9,6 +9,7 @@
 package org.jd.gui.view.component;
 
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rsyntaxtextarea.ErrorStrip;
 import org.fife.ui.rtextarea.DocumentRange;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeWriter;
 import org.jd.core.v1.parser.ParseException;
@@ -25,6 +26,7 @@ import org.jd.gui.util.parser.jdt.core.manipulation.RemoveUnnecessaryCasts;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer.Finding;
 import org.jd.gui.util.parser.spotbugs.SpotBugsParser;
+import org.jd.gui.util.parser.spotbugs.SpotBugsErrorStrip;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -147,6 +149,11 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         decompile(preferences);
         lastDecompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
         lastParserPreferencesHash = computePreferencesHash(preferences, PARSER_RELEVANT_PREFERENCES);
+    }
+
+    @Override
+    protected ErrorStrip newErrorStrip() {
+        return new SpotBugsErrorStrip(textArea);
     }
 
     @Override

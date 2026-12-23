@@ -33,4 +33,18 @@ final class SpotBugsSample {
     void ignoredReturn(String value) {
         value.trim();
     }
+
+    java.math.BigDecimal inaccurateDecimal() {
+        return new java.math.BigDecimal(0.1);
+    }
+
+    int rawListSize(java.util.List values) {
+        return values.size();
+    }
+
+    void boxedLock() {
+        synchronized (Integer.valueOf(42)) {
+            System.out.println("locked");
+        }
+    }
 }

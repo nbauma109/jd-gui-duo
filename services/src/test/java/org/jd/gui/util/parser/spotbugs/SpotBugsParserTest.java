@@ -47,7 +47,8 @@ class SpotBugsParserTest {
 
         List<ParserNotice> notices = parser.parse(document, SyntaxConstants.SYNTAX_STYLE_JAVA).getNotices();
         assertEquals(5, notices.size());
-        assertEquals(List.of(1, 3, 4, 5, 1), notices.stream().map(ParserNotice::getLine).toList());
+        assertEquals(List.of(2, 4, 5, 6, 2), notices.stream().map(ParserNotice::getLine).toList());
+        assertEquals(List.of(2, 6, 8, 10, 2), notices.stream().map(ParserNotice::getOffset).toList());
         assertEquals(List.of(BugRankCategory.SCARIEST, BugRankCategory.SCARY, BugRankCategory.TROUBLING,
                         BugRankCategory.OF_CONCERN, BugRankCategory.OF_CONCERN).stream()
                 .map(SpotBugsParser::color).toList(), notices.stream().map(ParserNotice::getColor).toList());
@@ -65,7 +66,7 @@ class SpotBugsParserTest {
             RSyntaxTextArea area = new RSyntaxTextArea("a\nb\nc");
             SpotBugsParser parser = new SpotBugsParser(() -> Map.of(2, 10, 3, 20));
             area.addParser(parser);
-            ErrorStrip strip = new ErrorStrip(area);
+            ErrorStrip strip = new SpotBugsErrorStrip(area);
             strip.addNotify();
             try {
                 parser.setFindings(List.of(new Finding(10, 18, "LOW", "Low"),
