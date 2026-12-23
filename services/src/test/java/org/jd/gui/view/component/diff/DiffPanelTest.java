@@ -128,6 +128,7 @@ class DiffPanelTest {
 			press(area, KeyEvent.VK_F, RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
 			JTextField query = findField(area);
 			assertEquals("match", query.getText());
+			assertEquals(2, ((RTextAreaHighlighter)area.getHighlighter()).getMarkAllHighlightCount());
 			query.postActionEvent();
 			assertEquals(before.length(), area.getSelectionEnd());
 			assertEquals("match", area.getSelectedText());
@@ -136,7 +137,6 @@ class DiffPanelTest {
 			assertTrue(Arrays.stream(area.getHighlighter().getHighlights())
 				.anyMatch(h -> h.getStartOffset() == before.length() - 5));
 			query.setText("absent");
-			query.postActionEvent();
 			assertEquals(0, ((RTextAreaHighlighter)area.getHighlighter()).getMarkAllHighlightCount());
 		});
 		compare(() -> panel.setLeft("updated", JAVA, "Original"));
@@ -291,6 +291,23 @@ class DiffPanelTest {
 			List<Difference> published = panel.getDifferences();
 			assertEquals(1, published.size());
 			assertThrows(UnsupportedOperationException.class, published::clear);
+		});
+	}
+
+	@Test
+	void honorsSavedSearchShortcuts() throws Exception {
+		compare(() -> panel.setLeftAndRight("alpha", JAVA, "a", "beta", JAVA, "b"));
+		SwingUtilities.invokeAndWait(() -> {
+			panel.setPreferences(Map.of(
+				org.jd.gui.util.KeyBindings.Binding.FIND.getPreferenceKey(), "ctrl K",
+				org.jd.gui.util.KeyBindings.Binding.FIND_NEXT.getPreferenceKey(), "F3",
+				org.jd.gui.util.KeyBindings.Binding.FIND_PREVIOUS.getPreferenceKey(), ""));
+			RSyntaxTextArea area = layoutPanel().get(0);
+			press(area, KeyEvent.VK_K, InputEvent.CTRL_DOWN_MASK);
+			JTextField query = findField(area);
+			assertEquals("diffPanel.findNext", query.getInputMap().get(KeyStroke.getKeyStroke("F3")));
+			assertNotEquals("diffPanel.findPrevious", query.getInputMap().get(KeyStroke.getKeyStroke("shift ENTER")));
+			assertNotEquals("diffPanel.findNext", query.getInputMap().get(KeyStroke.getKeyStroke("ENTER")));
 		});
 	}
 
@@ -915,6 +932,36 @@ class DiffPanelTest {
 		});
 	}
 
+
+	@Test
+	void cancelsOutstandingComparison() throws Exception {
+		var started = new java.util.concurrent.CountDownLatch(1);
+		var interrupted = new java.util.concurrent.CountDownLatch(1);
+		SwingUtilities.invokeAndWait(() -> {
+			panel.setDiffAlgorithm((a, b) -> {
+				started.countDown();
+				try {
+					new java.util.concurrent.CountDownLatch(1).await();
+				} catch (InterruptedException e) {
+					interrupted.countDown();
+					Thread.currentThread().interrupt();
+				}
+				return List.of(new Difference(0, 1, 0, 1));
+			});
+			panel.setLeftAndRight("old", JAVA, "a", "new", JAVA, "b");
+		});
+		try {
+			assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+		} finally {
+			SwingUtilities.invokeAndWait(panel::cancelComparison);
+		}
+		assertTrue(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(() -> {
+			assertFalse(panel.isComparing());
+			assertTrue(panel.getDifferences().isEmpty());
+			assertNull(panel.getFailure());
+		});
+	}
 
 	@Test
 	void switchesStrategyAndDiscardsSupersededWork() throws Exception {

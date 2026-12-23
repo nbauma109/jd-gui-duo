@@ -7,6 +7,7 @@ package org.jd.gui.view.component.diff;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.util.Map;
 import javax.swing.AbstractAction;
 import javax.swing.InputMap;
 import javax.swing.JComponent;
@@ -14,6 +15,7 @@ import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 
 import org.fife.ui.rtextarea.RTextAreaBase;
+import org.jd.gui.util.KeyBindings;
 import org.jd.gui.util.KeyBindings.Binding;
 
 
@@ -55,7 +57,7 @@ enum DiffKeyBinding {
 	}
 
 
-	KeyStroke resolve() {
+	KeyStroke resolve(Map<String, String> preferences) {
 		Object custom = UIManager.get(key);
 		if (custom instanceof KeyStroke keyStroke) {
 			return keyStroke;
@@ -66,14 +68,18 @@ enum DiffKeyBinding {
 				return parsed;
 			}
 		}
-		return switch (this) {
-			case REGEX -> Binding.FIND_REGEX.getDefaultKeyStroke();
-			case MATCH_CASE -> Binding.FIND_MATCH_CASE.getDefaultKeyStroke();
-			case WHOLE_WORD -> Binding.FIND_WHOLE_WORD.getDefaultKeyStroke();
-			case WRAP -> Binding.FIND_WRAP_AROUND.getDefaultKeyStroke();
-			case HIGHLIGHT_ALL -> Binding.FIND_HIGHLIGHT.getDefaultKeyStroke();
-			default -> defaultStroke;
+		Binding binding = switch (this) {
+			case FIND -> Binding.FIND;
+			case FIND_NEXT -> Binding.FIND_NEXT;
+			case FIND_PREVIOUS -> Binding.FIND_PREVIOUS;
+			case REGEX -> Binding.FIND_REGEX;
+			case MATCH_CASE -> Binding.FIND_MATCH_CASE;
+			case WHOLE_WORD -> Binding.FIND_WHOLE_WORD;
+			case WRAP -> Binding.FIND_WRAP_AROUND;
+			case HIGHLIGHT_ALL -> Binding.FIND_HIGHLIGHT;
+			default -> null;
 		};
+		return binding == null ? defaultStroke : KeyBindings.getConfiguredKeyStroke(preferences, binding);
 	}
 
 
@@ -94,6 +100,11 @@ enum DiffKeyBinding {
 
 
 	void refresh(JComponent component, int condition) {
+		refresh(component, condition, Map.of());
+	}
+
+
+	void refresh(JComponent component, int condition, Map<String, String> preferences) {
 		InputMap map = component.getInputMap(condition);
 		KeyStroke[] keys = map.keys();
 		if (keys != null) {
@@ -103,7 +114,7 @@ enum DiffKeyBinding {
 				}
 			}
 		}
-		KeyStroke stroke = resolve();
+		KeyStroke stroke = resolve(preferences);
 		if (stroke != null) {
 			map.put(stroke, actionName);
 		}

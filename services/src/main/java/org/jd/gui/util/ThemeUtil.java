@@ -80,6 +80,7 @@ public class ThemeUtil {
     }
 
     public static DiffPanel applyTheme(Map<String, String> preferences, DiffPanel diffPanel) {
+        diffPanel.setPreferences(preferences);
         String themeResource = themeResource(preferences);
         try (InputStream resourceAsStream = RSyntaxTextArea.class.getClassLoader().getResourceAsStream(themeResource)) {
             if (resourceAsStream != null) {

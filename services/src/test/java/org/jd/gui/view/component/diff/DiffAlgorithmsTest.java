@@ -108,6 +108,17 @@ class DiffAlgorithmsTest {
     }
 
     @Test
+    void huntSzymanskiHandlesDenseRepeatedMatches() {
+        List<String> left = java.util.Collections.nCopies(10_000, List.of("a", "b"))
+                .stream().flatMap(List::stream).toList();
+        List<String> right = java.util.Collections.nCopies(10_000, List.of("b", "a"))
+                .stream().flatMap(List::stream).toList();
+        List<Difference> changes = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(5), () -> new HuntSzymanskiDiffAlgorithm().compare(left, right));
+        assertEquals(right, apply(left, right, changes));
+    }
+
+    @Test
     void fromPreferenceDefaultsToMyers() {
         assertSame(DiffAlgorithmType.MYERS, DiffAlgorithmType.fromPreference(null));
         assertSame(DiffAlgorithmType.MYERS, DiffAlgorithmType.fromPreference(""));

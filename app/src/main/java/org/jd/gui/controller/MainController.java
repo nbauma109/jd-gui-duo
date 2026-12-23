@@ -400,6 +400,7 @@ public class MainController implements API {
 	                DecompilationResult resultV1 = StandardTransformers.decompile(apiLoader, entryInternalName, preferences, ENGINE_JD_CORE_V1);
 	                String entryPath = entry.getPath();
 					JFrame diffFrame = new JFrame("Comparison view for class " + entryPath);
+					diffFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 	                ImageUtil.addJDIconsToFrame(diffFrame);
 	                DiffPanel diffPanel = new DiffPanel();
                     ThemeUtil.applyTheme(getPreferences(), diffPanel);

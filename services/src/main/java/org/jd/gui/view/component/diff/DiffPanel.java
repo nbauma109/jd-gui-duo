@@ -20,6 +20,7 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -61,6 +62,7 @@ public class DiffPanel extends JPanel {
 	private static final Color DELETED_EDGE = new Color(0xd34754);
 	private static final Color CHANGED_EDGE = new Color(0x3984d8);
 
+	private transient Map<String, String> preferences = Map.of();
 	private final Side left = new Side();
 	private final Side right = new Side();
 	private final Comparison split = new Comparison();
@@ -71,6 +73,7 @@ public class DiffPanel extends JPanel {
 	private final JLabel status = new JLabel("Select two texts");
 	private static final int MAX_INLINE_DIFF_CHARS = 2000;
 	private static final int MAX_INLINE_DIFF_TOKENS = 400;
+	private static final int MAX_INLINE_WORK_PER_REFRESH = 1_000_000;
 	private transient DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
 	private transient SwingWorker<List<Difference>, Void> worker;
 	private transient List<Difference> differences = List.of();
@@ -134,6 +137,13 @@ public class DiffPanel extends JPanel {
 			left.refreshShortcuts();
 			right.refreshShortcuts();
 		}
+	}
+
+
+	public void setPreferences(Map<String, String> preferences) {
+		this.preferences = Map.copyOf(preferences);
+		left.refreshShortcuts();
+		right.refreshShortcuts();
 	}
 
 
@@ -352,6 +362,25 @@ public class DiffPanel extends JPanel {
 		} finally {
 			syncing = false;
 		}
+	}
+
+
+	/** Cancels outstanding comparison work when the viewer is closed. */
+	public void cancelComparison() {
+		SwingWorker<?, ?> old = worker;
+		if (old != null) {
+			worker = null;
+			old.cancel(true);
+			status.setText("Comparison cancelled");
+			firePropertyChange("comparing", true, false);
+		}
+	}
+
+
+	@Override
+	public void removeNotify() {
+		cancelComparison();
+		super.removeNotify();
 	}
 
 
@@ -898,6 +927,7 @@ public class DiffPanel extends JPanel {
 		private int pendingColumn;
 		private int paintedStart;
 		private int paintedEnd;
+		private int inlineWorkRemaining;
 
 
 		Side() {
@@ -918,13 +948,16 @@ public class DiffPanel extends JPanel {
 
 
 		void refreshShortcuts() {
-			DiffKeyBinding.FIND.refresh(area, WHEN_FOCUSED);
+			DiffKeyBinding.FIND.refresh(area, WHEN_FOCUSED, preferences);
+			if (search != null) {
+				search.setPreferences(preferences);
+			}
 		}
 
 
 		private void openSearch() {
 			if (search == null) {
-				search = new DiffSearchBar(area, this::closeSearch);
+				search = new DiffSearchBar(area, this::closeSearch, preferences);
 				add(search, BorderLayout.SOUTH);
 				revalidate();
 				repaint();
@@ -972,6 +1005,7 @@ public class DiffPanel extends JPanel {
 				return;
 			}
 			clearHighlights();
+			inlineWorkRemaining = MAX_INLINE_WORK_PER_REFRESH;
 			paintedStart = Math.max(0, first - rows);
 			paintedEnd = Math.min(lines.size(), last + rows);
 			boolean original = this == left;
@@ -1011,16 +1045,23 @@ public class DiffPanel extends JPanel {
 			String a = left.lines.get(x);
 			String b = right.lines.get(y);
 			int lineIndex = this == left ? x : y;
-			if (a.length() > MAX_INLINE_DIFF_CHARS || b.length() > MAX_INLINE_DIFF_CHARS) {
+			if (a.length() > MAX_INLINE_DIFF_CHARS || b.length() > MAX_INLINE_DIFF_CHARS
+					|| a.length() + b.length() >= inlineWorkRemaining) {
 				highlight(lineIndex, lineIndex + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
 				return;
 			}
+			inlineWorkRemaining -= a.length() + b.length();
 			List<int[]> spansA = tokenizeLine(a);
 			List<int[]> spansB = tokenizeLine(b);
-			if (spansA.size() > MAX_INLINE_DIFF_TOKENS || spansB.size() > MAX_INLINE_DIFF_TOKENS) {
+			int tokens = spansA.size() + spansB.size();
+			// Myers has quadratic worst-case work; cap the total spent on the EDT.
+			int cost = tokens * tokens;
+			if (spansA.size() > MAX_INLINE_DIFF_TOKENS || spansB.size() > MAX_INLINE_DIFF_TOKENS
+					|| cost > inlineWorkRemaining) {
 				highlight(lineIndex, lineIndex + 1, fillColorFor(CHANGED_LIGHT, CHANGED_DARK));
 				return;
 			}
+			inlineWorkRemaining -= cost;
 			List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
 			for (Difference d : inline) {
 				Color fill = DiffPanel.this.fillColorFor(d);

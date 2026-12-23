@@ -22,6 +22,9 @@ import java.util.concurrent.CancellationException;
  */
 public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
 
+    // The match graph can be quadratic for repeated lines; use Myers instead.
+    private static final long MAX_MATCH_PAIRS = 1_000_000;
+
     @Override
     public List<Difference> compare(List<String> left, List<String> right) {
         checkCancelled();
@@ -41,7 +44,9 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
             return List.of(new Difference(prefix, leftEnd, prefix, rightEnd));
         }
         List<int[]> matches = computeLcs(left, right, prefix, leftEnd, rightEnd);
-        return buildDifferences(matches, prefix, leftEnd, rightEnd);
+        return matches == null
+                ? new MyersDiffAlgorithm().compare(left, right)
+                : buildDifferences(matches, prefix, leftEnd, rightEnd);
     }
 
     private static int commonPrefix(List<String> left, List<String> right) {
@@ -57,6 +62,17 @@ public final class HuntSzymanskiDiffAlgorithm implements DiffAlgorithm {
     private static List<int[]> computeLcs(List<String> left, List<String> right,
             int start, int leftEnd, int rightEnd) {
         Map<String, List<Integer>> positions = indexDescending(right, start, rightEnd);
+        long pairs = 0;
+        for (int i = start; i < leftEnd; i++) {
+            checkCancelled();
+            List<Integer> rhs = positions.get(left.get(i));
+            if (rhs != null) {
+                pairs += rhs.size();
+                if (pairs > MAX_MATCH_PAIRS) {
+                    return null;
+                }
+            }
+        }
         int n = leftEnd - start;
         int m = rightEnd - start;
         int[] thresholds = new int[Math.min(n, m) + 1];

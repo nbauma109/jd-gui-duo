@@ -37,12 +37,7 @@ public class ConfigFileUtil {
     private static File linuxConfigFile() {
         String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
         if (xdgConfigHome != null && !xdgConfigHome.isBlank()) {
-            File dir = new File(xdgConfigHome);
-            ensureDirectory(dir);
-            if (dir.isDirectory()) {
-                return new File(dir, CONFIG_FILENAME);
-            }
-            return new File(CONFIG_FILENAME);
+            return platformDirOrLegacy(new File(xdgConfigHome));
         }
         return platformDirOrLegacy(new File(System.getProperty("user.home"), ".config"));
     }
@@ -50,11 +45,7 @@ public class ConfigFileUtil {
     private static File windowsConfigFile() {
         String roamingConfigHome = System.getenv("APPDATA");
         if (roamingConfigHome != null && !roamingConfigHome.isBlank()) {
-            File dir = new File(roamingConfigHome);
-            ensureDirectory(dir);
-            if (dir.isDirectory()) {
-                return new File(dir, CONFIG_FILENAME);
-            }
+            return platformDirOrLegacy(new File(roamingConfigHome));
         }
         return new File(CONFIG_FILENAME);
     }

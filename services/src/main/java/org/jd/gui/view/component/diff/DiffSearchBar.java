@@ -5,12 +5,14 @@
 package org.jd.gui.view.component.diff;
 
 import java.awt.BorderLayout;
+import java.awt.event.KeyEvent;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -33,12 +35,14 @@ final class DiffSearchBar extends JPanel {
 	private final JTextField query;
 	private final JLabel result;
 	private final transient SearchUIOptions options;
+	private transient Map<String, String> preferences;
 
 
-	DiffSearchBar(RSyntaxTextArea area, Runnable close) {
+	DiffSearchBar(RSyntaxTextArea area, Runnable close, Map<String, String> preferences) {
 		super(new BorderLayout());
 		this.area = area;
-		bar = new SearchBar(Map.of(), () -> find(true), () -> find(false), this::onOptionChanged, close);
+		this.preferences = preferences;
+		bar = new SearchBar(preferences, () -> find(true), () -> find(false), this::onOptionChanged, close);
 		query = bar.getEditor();
 		result = bar.getResultLabel();
 		options = bar.getOptions();
@@ -46,7 +50,11 @@ final class DiffSearchBar extends JPanel {
 		options.setMarkAllButtonSelected(true);
 		add(bar, BorderLayout.CENTER);
 
-		query.addActionListener(e -> find(true));
+		query.addActionListener(e -> {
+			if (KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0).equals(DiffKeyBinding.FIND_NEXT.resolve(this.preferences))) {
+				find(true);
+			}
+		});
 		DiffKeyBinding.FIND_NEXT.bind(query, () -> find(true));
 		DiffKeyBinding.FIND_PREVIOUS.bind(query, () -> find(false));
 		DiffKeyBinding.CLOSE_SEARCH.bind(query, close);
@@ -61,21 +69,21 @@ final class DiffSearchBar extends JPanel {
 		DiffKeyBinding.WHOLE_WORD.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickWholeWord);
 		DiffKeyBinding.WRAP.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickWrap);
 		DiffKeyBinding.HIGHLIGHT_ALL.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, options::doClickMarkAll);
-		refreshTooltips();
+		refreshShortcuts();
 		query.getDocument().addDocumentListener(new DocumentListener() {
 			@Override
 			public void insertUpdate(DocumentEvent e) {
-				reset();
+				onOptionChanged();
 			}
 
 			@Override
 			public void removeUpdate(DocumentEvent e) {
-				reset();
+				onOptionChanged();
 			}
 
 			@Override
 			public void changedUpdate(DocumentEvent e) {
-				reset();
+				onOptionChanged();
 			}
 		});
 	}
@@ -86,30 +94,42 @@ final class DiffSearchBar extends JPanel {
 	public void updateUI() {
 		super.updateUI();
 		if (query != null) {
-			DiffKeyBinding.FIND_NEXT.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.FIND_PREVIOUS.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.CLOSE_SEARCH.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.CLOSE_SEARCH.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			DiffKeyBinding.REGEX.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.MATCH_CASE.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.WHOLE_WORD.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.WRAP.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.HIGHLIGHT_ALL.refresh(query, WHEN_FOCUSED);
-			DiffKeyBinding.REGEX.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			DiffKeyBinding.MATCH_CASE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			DiffKeyBinding.WHOLE_WORD.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			DiffKeyBinding.WRAP.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			DiffKeyBinding.HIGHLIGHT_ALL.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-			refreshTooltips();
+			refreshShortcuts();
 		}
+	}
+
+
+	void setPreferences(Map<String, String> preferences) {
+		this.preferences = preferences;
+		bar.refreshBindings(preferences);
+		refreshShortcuts();
+	}
+
+
+	private void refreshShortcuts() {
+		DiffKeyBinding.FIND_NEXT.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.FIND_PREVIOUS.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.CLOSE_SEARCH.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.CLOSE_SEARCH.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		DiffKeyBinding.REGEX.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.MATCH_CASE.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.WHOLE_WORD.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.WRAP.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.HIGHLIGHT_ALL.refresh(query, WHEN_FOCUSED, preferences);
+		DiffKeyBinding.REGEX.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		DiffKeyBinding.MATCH_CASE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		DiffKeyBinding.WHOLE_WORD.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		DiffKeyBinding.WRAP.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		DiffKeyBinding.HIGHLIGHT_ALL.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, preferences);
+		refreshTooltips();
 	}
 
 
 	private void refreshTooltips() {
 		bar.refreshTooltips(
-			DiffKeyBinding.FIND_NEXT.resolve(),
-			DiffKeyBinding.FIND_PREVIOUS.resolve(),
-			DiffKeyBinding.CLOSE_SEARCH.resolve()
+			DiffKeyBinding.FIND_NEXT.resolve(preferences),
+			DiffKeyBinding.FIND_PREVIOUS.resolve(preferences),
+			DiffKeyBinding.CLOSE_SEARCH.resolve(preferences)
 		);
 		java.util.Map<String, String> prefs = new java.util.HashMap<>();
 		putIfBound(prefs, org.jd.gui.util.KeyBindings.Binding.FIND_MATCH_CASE, DiffKeyBinding.MATCH_CASE);
@@ -121,12 +141,10 @@ final class DiffSearchBar extends JPanel {
 	}
 
 
-	private static void putIfBound(java.util.Map<String, String> prefs,
+	private void putIfBound(java.util.Map<String, String> prefs,
 			org.jd.gui.util.KeyBindings.Binding target, DiffKeyBinding source) {
-		javax.swing.KeyStroke stroke = source.resolve();
-		if (stroke != null) {
-			prefs.put(target.getPreferenceKey(), stroke.toString());
-		}
+		javax.swing.KeyStroke stroke = source.resolve(preferences);
+		prefs.put(target.getPreferenceKey(), org.jd.gui.util.KeyBindings.toPreferenceValue(stroke));
 	}
 
 
