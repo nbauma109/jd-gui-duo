@@ -54,7 +54,7 @@ public class ShowControlFlowGraphContextualActionsFactory implements ContextualA
 
         private static final long serialVersionUID = 1L;
 
-        protected static final ImageIcon ICON = new ImageIcon(ImageUtil.getImage("/net/sourceforge/plantuml/version/favicon.png"));
+        protected static final ImageIcon ICON = new ImageIcon(ImageUtil.getImage("/org/jd/gui/images/cfg.png"));
 
         private final transient ControlFlowGraphReducer controlFlowGraphReducer;
 
