@@ -132,6 +132,15 @@ public class CfgPanel extends JPanel {
         return current != null;
     }
 
+    /** How far up and left a box can go while the loops which hold it, and their headers, stay on the canvas. */
+    private Point topLeftLimit(Node node) {
+        Point limit = new Point();
+        for (Node loop = node.parent; loop != null; loop = loop.parent) {
+            limit.translate(CfgLayout.GROUP_PADDING, CfgLayout.GROUP_PADDING + size(loop).height);
+        }
+        return limit;
+    }
+
     /** An arrow goes around the boxes, but crosses the loops which hold its ends. */
     Map<List<Node>, CubicCurve2D> routes() {
         if (routes == null) {
@@ -379,7 +388,8 @@ public class CfgPanel extends JPanel {
             }
             Point point = toGraph(e);
             // no further than the top left corner, which the scroll bars cannot go beyond
-            CfgLayout.translate(dragged, Math.max(0, point.x - grab.x) - dragged.bounds.x, Math.max(0, point.y - grab.y) - dragged.bounds.y);
+            Point limit = topLeftLimit(dragged);
+            CfgLayout.translate(dragged, Math.max(limit.x, point.x - grab.x) - dragged.bounds.x, Math.max(limit.y, point.y - grab.y) - dragged.bounds.y);
             routes = null;
             labelAreas = null;
             revalidate();

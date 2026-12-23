@@ -153,6 +153,33 @@ class CfgPanelTest {
         assertThat(loop.children.get(0).bounds.getLocation()).isEqualTo(new Point(child.x + 70, child.y + 20));
     }
 
+    @Test
+    void theLoopsAroundADraggedBoxStayOnTheCanvas() {
+        for (String name : new String[] {"sum", "all"}) {
+            ControlFlowGraph cfg = graphOf(name);
+            ControlFlowGraphGotoReducer.reduce(cfg);
+            ControlFlowGraphLoopReducer.reduce(cfg);
+            int count = nested(new CfgPanel(cfg)).size();
+            assertThat(count).isPositive();
+            for (int i = 0; i < count; i++) {
+                CfgPanel panel = new CfgPanel(cfg);
+                Node node = nested(panel).get(i);
+                Rectangle r = panel.boundsOf(node);
+
+                drag(panel, new Point(r.x + 3, r.y + 3), new Point(-1000, -1000));
+
+                for (Node loop = node.parent; loop != null; loop = loop.parent) {
+                    assertThat(panel.boundsOf(loop).x).isNotNegative();
+                    assertThat(panel.boundsOf(loop).y).isNotNegative();
+                }
+            }
+        }
+    }
+
+    private static List<Node> nested(CfgPanel panel) {
+        return boxes(panel.getGraph().roots).stream().filter(node -> node.parent != null).toList();
+    }
+
     private static void wheel(CfgPanel panel, int modifiers, int rotation) {
         panel.dispatchEvent(new MouseWheelEvent(panel, MouseEvent.MOUSE_WHEEL, 0, modifiers, 5, 5, 0, false,
                 MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, rotation));
