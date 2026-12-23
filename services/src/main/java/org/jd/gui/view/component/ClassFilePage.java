@@ -22,6 +22,9 @@ import org.jd.gui.util.decompiler.ContainerLoader;
 import org.jd.gui.util.decompiler.GuiPreferences;
 import org.jd.gui.util.loader.LoaderUtils;
 import org.jd.gui.util.parser.jdt.core.manipulation.RemoveUnnecessaryCasts;
+import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer;
+import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer.Finding;
+import org.jd.gui.util.parser.spotbugs.SpotBugsParser;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -49,7 +52,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+import javax.swing.SwingWorker;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
 
@@ -78,6 +85,7 @@ import static org.jd.gui.util.decompiler.GuiPreferences.REMOVE_UNNECESSARY_CASTS
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_COMPILER_ERRORS;
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_COMPILER_INFO;
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_COMPILER_WARNINGS;
+import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_SPOTBUGS;
 
 import jd.core.ClassUtil;
 import jd.core.DecompilationResult;
@@ -109,6 +117,20 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         JavaCore.COMPILER_COMPLIANCE
     );
 
+    // Use one daemon worker at a time: SpotBugs owns substantial analysis caches.
+    private static final ExecutorService SPOTBUGS_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "jd-gui-spotbugs");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final System.Logger LOGGER = System.getLogger(ClassFilePage.class.getName());
+
+    private final Map<Integer, Integer> spotBugsLineNumbers = new HashMap<>();
+    private final transient SpotBugsParser spotBugsParser = new SpotBugsParser(() -> spotBugsLineNumbers);
+    private transient SwingWorker<List<Finding>, Void> spotBugsWorker;
+    private transient List<Finding> spotBugsFindings;
+    private boolean spotBugsEnabled;
+
     private int maximumLineNumber = -1;
     private int lastDecompilePreferencesHash;
     private int lastParserPreferencesHash;
@@ -119,6 +141,8 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         Map<String, String> preferences = api.getPreferences();
         // Init view
         setErrorForeground(Color.decode(preferences.get(GuiPreferences.ERROR_BACKGROUND_COLOR)));
+        textArea.addParser(spotBugsParser);
+        spotBugsEnabled = Boolean.parseBoolean(preferences.get(SHOW_SPOTBUGS));
         // Display source
         decompile(preferences);
         lastDecompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
@@ -129,6 +153,66 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     public void addNotify() {
         super.addNotify();
         javax.swing.SwingUtilities.invokeLater(() -> api.syncBreakpointPage(this));
+        refreshSpotBugs();
+    }
+
+    @Override
+    public void removeNotify() {
+        cancelSpotBugs();
+        super.removeNotify();
+    }
+
+    private void cancelSpotBugs() {
+        if (spotBugsWorker != null) {
+            spotBugsWorker.cancel(true);
+            spotBugsWorker = null;
+        }
+    }
+
+    private void refreshSpotBugs() {
+        if (!spotBugsEnabled) {
+            cancelSpotBugs();
+            spotBugsParser.setFindings(List.of());
+            textArea.forceReparsing(spotBugsParser);
+        } else if (spotBugsFindings != null) {
+            spotBugsParser.setFindings(spotBugsFindings);
+            textArea.forceReparsing(spotBugsParser);
+        } else if (isDisplayable() && spotBugsWorker == null) {
+            spotBugsWorker = new SwingWorker<>() {
+                @Override
+                protected List<Finding> doInBackground() throws Exception {
+                    return SpotBugsAnalyzer.analyze(entry);
+                }
+
+                @Override
+                protected void done() {
+                    if (spotBugsWorker != this) {
+                        return;
+                    }
+                    spotBugsWorker = null;
+                    if (isCancelled()) {
+                        return;
+                    }
+                    try {
+                        spotBugsFindings = get();
+                        refreshSpotBugs();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException e) {
+                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
+                    }
+                }
+            };
+            SPOTBUGS_EXECUTOR.execute(spotBugsWorker);
+        }
+    }
+
+    @Override
+    protected void setLineNumber(int textAreaLineNumber, int originalLineNumber) {
+        super.setLineNumber(textAreaLineNumber, originalLineNumber);
+        if (originalLineNumber > 0) {
+            spotBugsLineNumbers.put(textAreaLineNumber, originalLineNumber);
+        }
     }
 
     public void decompile(Map<String, String> preferences) {
@@ -143,6 +227,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         try {
             // Clear ...
             clearLineNumbers();
+            spotBugsLineNumbers.clear();
             listener.clearData();
 
             // Format internal name
@@ -190,6 +275,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                      * Avoid shifting positions for all of them by re-parsing the source code.
                      */
                     if (removeUnnecessaryCasts) {
+                        spotBugsLineNumbers.clear();
                         decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
                     }
                     parseAndSetText(decompilationResult.getDecompiledOutput());
@@ -199,6 +285,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             }
         } catch (Exception t) {
             assert ExceptionUtil.printStackTrace(t);
+            spotBugsLineNumbers.clear();
             setText(INTERNAL_ERROR);
         } finally {
             maximumLineNumber = getMaximumSourceLineNumber();
@@ -411,6 +498,9 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     @Override
     public void preferencesChanged(Map<String, String> preferences) {
         setErrorForeground(Color.decode(preferences.get(ERROR_BACKGROUND_COLOR)));
+        boolean enableSpotBugs = Boolean.parseBoolean(preferences.get(SHOW_SPOTBUGS));
+        boolean spotBugsChanged = enableSpotBugs != spotBugsEnabled;
+        spotBugsEnabled = enableSpotBugs;
 
         int decompilePreferencesHash = computePreferencesHash(preferences, DECOMPILE_RELEVANT_PREFERENCES);
         int parserPreferencesHash = computePreferencesHash(preferences, PARSER_RELEVANT_PREFERENCES);
@@ -432,6 +522,9 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             lastParserPreferencesHash = parserPreferencesHash;
         }
 
+        if (spotBugsChanged || (decompileRequired && spotBugsEnabled)) {
+            refreshSpotBugs();
+        }
         super.preferencesChanged(preferences);
         if (decompileRequired) {
             indexesChanged(collectionOfFutureIndexes);

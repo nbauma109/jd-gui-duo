@@ -150,6 +150,17 @@
         <version>4.1.0</version>
       </dependency>
       <dependency>
+        <groupId>com.github.spotbugs</groupId>
+        <artifactId>spotbugs</artifactId>
+        <version>4.10.5</version>
+      </dependency>
+      <!-- SpotBugs and jd-util share BCEL. Resolve one version across the reactor. -->
+      <dependency>
+        <groupId>org.apache.bcel</groupId>
+        <artifactId>bcel</artifactId>
+        <version>6.13.0</version>
+      </dependency>
+      <dependency>
         <groupId>io.github.nbauma109</groupId>
         <artifactId>transformer-api</artifactId>
         <version>${transformer-api.version}</version>
