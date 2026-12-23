@@ -79,6 +79,16 @@ class DockablePanelTest {
     }
 
     @Test
+    void restoresExplicitDebuggerExpansionOnStartup() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture expanded = new Fixture(new HashMap<>(Map.of(DEBUG_COLLAPSED, "false")), List.of());
+            assertThat(expanded.dock.getSplitPane()).isNotNull();
+            Fixture collapsed = new Fixture(new HashMap<>(Map.of(DEBUG_COLLAPSED, "true")), List.of());
+            assertThat(collapsed.dock.getSplitPane()).isNull();
+        });
+    }
+
+    @Test
     void movingThePanelKeepsTheSameTabsAndIndependentHorizontalAndVerticalSizes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Fixture fixture = new Fixture();

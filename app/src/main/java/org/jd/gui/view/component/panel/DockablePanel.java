@@ -128,7 +128,7 @@ public final class DockablePanel extends JPanel {
         header.add(dockButton);
         sidebar.add(header, BorderLayout.NORTH);
 
-        if (settings.initiallyExpanded() && !userCollapsed()) {
+        if (preferences.containsKey(key(COLLAPSED_SUFFIX)) ? !userCollapsed() : settings.initiallyExpanded()) {
             displayDocked();
         } else {
             displayCollapsed();

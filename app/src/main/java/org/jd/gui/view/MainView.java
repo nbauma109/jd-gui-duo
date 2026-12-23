@@ -173,7 +173,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private KeyStroke installedExitKeyStroke;
 
     static {
-        Enumeration<Object> keys = UIManager.getDefaults().keys();
+        // Avoid enumerating the merged defaults while Swing initializes concurrently.
+        Enumeration<Object> keys = UIManager.getLookAndFeelDefaults().keys();
         while (keys.hasMoreElements()) {
             Object key = keys.nextElement();
             Icon icon = UIManager.getIcon(key);
