@@ -68,6 +68,8 @@ public class CfgPanel extends JPanel {
     private static final int INSET = 8;
     private static final int MARKER_SIZE = 20;
     private static final int TWO_WAY_SHIFT = 8;
+    /** Beyond this number of arrows, going around every box takes too long to be done while a box is dragged. */
+    private static final int LIVE_ROUTING_LIMIT = 100;
     /** How wide the area around an arrow is where the mouse is over it. */
     private static final float HOVER_WIDTH = 10;
     private static final double MIN_ZOOM = 0.2;
@@ -171,12 +173,16 @@ public class CfgPanel extends JPanel {
                             .filter(node -> !isWithin(from, node) && !isWithin(to, node) && !isWithin(node, from) && !isWithin(node, to))
                             .map(node -> node.bounds)
                             .toList();
-                    int shift = arrows.containsKey(List.of(to, from)) ? TWO_WAY_SHIFT : 0;
-                    routes.put(ends, CfgRouter.route(from.bounds, to.bounds, obstacles, shift));
+                    routes.put(ends, CfgRouter.route(from.bounds, to.bounds, obstacles, shift(ends)));
                 }
             }
         }
         return routes;
+    }
+
+    /** An arrow is drawn aside from the one which goes the opposite way. */
+    private int shift(List<Node> ends) {
+        return arrows.containsKey(List.of(ends.get(1), ends.get(0))) ? TWO_WAY_SHIFT : 0;
     }
 
     /** Where each label is written, clear of the boxes and of the other labels. */
@@ -418,6 +424,8 @@ public class CfgPanel extends JPanel {
     private final class MouseHandler extends MouseAdapter {
 
         private Node dragged;
+        /** Whether arrows still have to be routed around the boxes once the dragged box is released. */
+        private boolean unsettled;
         /** Where the box was grabbed, relative to its corner; where the background was grabbed otherwise. */
         private Point grab;
 
@@ -435,6 +443,27 @@ public class CfgPanel extends JPanel {
                 hovered = ends;
                 repaint();
             }
+        }
+
+        /**
+         * Moves only the arrows of a box being dragged, straight and with their labels next to them: enough to follow the
+         * mouse in a large graph, until the box is released.
+         */
+        private void followQuickly(Node moved) {
+            graph.roots.forEach(CfgPanel.this::boundsOf);
+            CfgLabels unobstructed = new CfgLabels(List.of(), List.of());
+            arrows.forEach((ends, label) -> {
+                Node from = ends.get(0);
+                Node to = ends.get(1);
+                if (isWithin(from, moved) || isWithin(to, moved) || isWithin(moved, from) || isWithin(moved, to)) {
+                    if (from != to) {
+                        routes.put(ends, CfgRouter.route(from.bounds, to.bounds, List.of(), shift(ends)));
+                    }
+                    if (!label.isEmpty()) {
+                        labelAreas.put(ends, placeLabel(unobstructed, ends, label, routes.get(ends)));
+                    }
+                }
+            });
         }
 
         @Override
@@ -477,8 +506,13 @@ public class CfgPanel extends JPanel {
             // no further than the top left corner, which the scroll bars cannot go beyond
             Point limit = topLeftLimit(dragged);
             CfgLayout.translate(dragged, Math.max(limit.x, point.x - grab.x) - dragged.bounds.x, Math.max(limit.y, point.y - grab.y) - dragged.bounds.y);
-            routes = null;
-            labelAreas = null;
+            if (arrows.size() > LIVE_ROUTING_LIMIT && routes != null && labelAreas != null) {
+                followQuickly(dragged);
+                unsettled = true;
+            } else {
+                routes = null;
+                labelAreas = null;
+            }
             revalidate();
             repaint();
             scrollRectToVisible(new Rectangle(e.getX(), e.getY(), 1, 1));
@@ -486,6 +520,13 @@ public class CfgPanel extends JPanel {
 
         @Override
         public void mouseReleased(MouseEvent e) {
+            if (unsettled) {
+                unsettled = false;
+                routes = null;
+                labelAreas = null;
+                revalidate();
+                repaint();
+            }
             dragged = null;
             grab = null;
             setCursor(Cursor.getDefaultCursor());
