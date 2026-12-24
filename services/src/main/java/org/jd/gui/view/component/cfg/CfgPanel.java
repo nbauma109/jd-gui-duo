@@ -185,27 +185,6 @@ public class CfgPanel extends JPanel {
         return arrows.containsKey(List.of(ends.get(1), ends.get(0))) ? TWO_WAY_SHIFT : 0;
     }
 
-    /**
-     * Moves only the arrows of a box being dragged, straight and with their labels next to them: enough to follow the
-     * mouse in a large graph, until the box is released.
-     */
-    private void followQuickly(Node moved) {
-        graph.roots.forEach(this::boundsOf);
-        CfgLabels unobstructed = new CfgLabels(List.of(), List.of());
-        arrows.forEach((ends, label) -> {
-            Node from = ends.get(0);
-            Node to = ends.get(1);
-            if (isWithin(from, moved) || isWithin(to, moved) || isWithin(moved, from) || isWithin(moved, to)) {
-                if (from != to) {
-                    routes.put(ends, CfgRouter.route(from.bounds, to.bounds, List.of(), shift(ends)));
-                }
-                if (!label.isEmpty()) {
-                    labelAreas.put(ends, placeLabel(unobstructed, ends, label, routes.get(ends)));
-                }
-            }
-        });
-    }
-
     /** Where each label is written, clear of the boxes and of the other labels. */
     Map<List<Node>, Rectangle> labelAreas() {
         if (labelAreas == null) {
@@ -464,6 +443,27 @@ public class CfgPanel extends JPanel {
                 hovered = ends;
                 repaint();
             }
+        }
+
+        /**
+         * Moves only the arrows of a box being dragged, straight and with their labels next to them: enough to follow the
+         * mouse in a large graph, until the box is released.
+         */
+        private void followQuickly(Node moved) {
+            graph.roots.forEach(CfgPanel.this::boundsOf);
+            CfgLabels unobstructed = new CfgLabels(List.of(), List.of());
+            arrows.forEach((ends, label) -> {
+                Node from = ends.get(0);
+                Node to = ends.get(1);
+                if (isWithin(from, moved) || isWithin(to, moved) || isWithin(moved, from) || isWithin(moved, to)) {
+                    if (from != to) {
+                        routes.put(ends, CfgRouter.route(from.bounds, to.bounds, List.of(), shift(ends)));
+                    }
+                    if (!label.isEmpty()) {
+                        labelAreas.put(ends, placeLabel(unobstructed, ends, label, routes.get(ends)));
+                    }
+                }
+            });
         }
 
         @Override
