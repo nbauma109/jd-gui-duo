@@ -72,7 +72,9 @@ final class CfgLabels {
     private long covered(Rectangle label) {
         long covered = 0;
         for (Rectangle box : solid) {
-            covered += area(label.intersection(box));
+            if (label.intersects(box)) {
+                covered += area(label.intersection(box));
+            }
         }
         for (Rectangle loop : loops) {
             if (label.intersects(loop) && !loop.contains(label)) {
