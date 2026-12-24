@@ -20,6 +20,7 @@ jobs:
       (github.event.review.user.login == 'devin-ai-integration[bot]' ||
        github.event.review.user.login == 'cubic-dev-ai[bot]' ||
        github.event.review.user.login == 'kaicontext[bot]' ||
+       github.event.review.user.login == 'qodo-code-review[bot]' ||
        github.event.review.user.login == 'qodo-free-for-open-source-projects[bot]' ||
        github.event.review.user.login == 'qodo-merge-pro[bot]' ||
        github.event.review.user.login == 'greptile-apps[bot]' ||
