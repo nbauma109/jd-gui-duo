@@ -28,7 +28,7 @@ jobs:
       - id: fork
         uses: nbauma109/ci/fork-pull-request@ecd3579ed131b079f1c63a521bb56a95e7139672
       - if: steps.fork.outputs.pull-request != ''
-        uses: nbauma109/ci/request-codex-review@v1
+        uses: nbauma109/ci/request-codex-review@ecd3579ed131b079f1c63a521bb56a95e7139672
         with:
           token: ${{ secrets.CODEX_GITHUB_TOKEN }}
           pull-request: ${{ steps.fork.outputs.pull-request }}
