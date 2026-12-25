@@ -1,0 +1,76 @@
+name: Fork review
+
+# The runs of a pull request from a fork get no secret and may not start workflows, so what they
+# cannot do is done here, on the default branch: no code of the pull request is checked out or run.
+on:
+  workflow_run:
+    workflows: [ Pull request, Review relay ]
+    types: [ completed ]
+  # The check of a reviewer which refuses or finishes late. It names no pull request for a fork.
+  check_run:
+    types: [ completed ]
+
+permissions: {}
+
+jobs:
+  codex-review:
+    name: Request Codex review of a fork
+    if: >-
+      github.event.workflow_run.name == 'Pull request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - id: fork
+        uses: nbauma109/ci/fork-pull-request@ecd3579ed131b079f1c63a521bb56a95e7139672
+      - if: steps.fork.outputs.pull-request != ''
+        uses: nbauma109/ci/request-codex-review@v1
+        with:
+          token: ${{ secrets.CODEX_GITHUB_TOKEN }}
+          pull-request: ${{ steps.fork.outputs.pull-request }}
+          sha: ${{ steps.fork.outputs.sha }}
+          message: ✅ All checks have passed and no review thread is unresolved.
+
+  relay:
+    # merge.yml does not wait for the check of this name.
+    name: Relay the review
+    if: >-
+      (github.event.workflow_run.name == 'Review relay' &&
+       github.event.workflow_run.event == 'pull_request_review' &&
+       github.event.workflow_run.head_repository.full_name != github.repository) ||
+      (github.event_name == 'check_run' &&
+       !github.event.check_run.pull_requests[0] &&
+       (github.event.check_run.app.slug == 'cubic-dev-ai' ||
+        github.event.check_run.app.slug == 'kaicontext' ||
+        github.event.check_run.app.slug == 'qodo-code-review' ||
+        github.event.check_run.app.slug == 'qodo-free-for-open-source-projects' ||
+        github.event.check_run.app.slug == 'qodo-merge-pro' ||
+        github.event.check_run.app.slug == 'greptile-apps' ||
+        github.event.check_run.app.slug == 'devin-ai-integration' ||
+        github.event.check_run.app.slug == 'sourcery-ai' ||
+        github.event.check_run.app.slug == 'coderabbitai'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+        run: |
+          [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          pulls="$(gh api --paginate "repos/${REPOSITORY}/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.sha == env.SHA and .head.repo != null and
+              .head.repo.full_name != env.REPOSITORY) | .number')"
+          while read -r pull; do
+            [[ -n "${pull}" ]] || continue
+            [[ "${pull}" =~ ^[0-9]+$ ]] || exit 1
+            gh workflow run merge.yml --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pull_request="${pull}"
+          done <<< "${pulls}"

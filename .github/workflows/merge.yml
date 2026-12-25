@@ -68,18 +68,22 @@ jobs:
       pull-requests: write
       statuses: read
     steps:
-      - uses: nbauma109/ci/review-fallback@47ca9dea7be34bfbf39ff18d30b72d9ee7b6105b
+      - uses: nbauma109/ci/review-fallback@ecd3579ed131b079f1c63a521bb56a95e7139672
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
           fallback-reviewer: random
 
-      - uses: nbauma109/ci/merge@47ca9dea7be34bfbf39ff18d30b72d9ee7b6105b
+      - uses: nbauma109/ci/merge@ecd3579ed131b079f1c63a521bb56a95e7139672
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
           delete-branch: true
           # Announce readiness while keeping the pull request open for Claude Code Auto-fix.
           auto-merge: false
+          # The gates of a pull request from a fork: SonarQube Cloud does not analyse those.
+          contributor-checks: |
+            Codecov gate
+            Review threads gate
           # A merge made with the token of a workflow starts no workflow.
           start-workflows: tests.yml packaging-tests.yml jitpack.yml update-pull-requests.yml
