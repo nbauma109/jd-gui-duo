@@ -201,6 +201,8 @@ JRE="$APP_DIR/runtime"
 JAVA="$JRE/bin/java"
 LIB="$APP_DIR/lib"
 exec "$JAVA" -ea \
+  -Xdock:icon="$APP_DIR/Resources/JDGUI.icns" \
+  -Xdock:name="JD-GUI Duo" \
   --add-opens=java.base/java.net=ALL-UNNAMED \
   --add-opens=java.desktop/javax.swing.text=ALL-UNNAMED \
   --add-opens=java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
