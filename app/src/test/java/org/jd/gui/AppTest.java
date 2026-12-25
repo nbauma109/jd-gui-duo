@@ -7,11 +7,13 @@
 
 package org.jd.gui;
 
+import org.jd.gui.util.PlatformService;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,5 +88,39 @@ class AppTest {
     @Test
     void newList_returnsEmptyListForNull() {
         assertTrue(App.newList(null).isEmpty());
+    }
+
+    @Test
+    void configureMacMenuBar_setsScreenMenuBarOnMacAndRespectsExistingProperties() {
+        String prevScreenMenuBar = System.getProperty("apple.laf.useScreenMenuBar");
+        String prevAppName = System.getProperty("apple.awt.application.name");
+        try {
+            System.clearProperty("apple.laf.useScreenMenuBar");
+            System.clearProperty("apple.awt.application.name");
+
+            App.configureMacMenuBar();
+
+            if (PlatformService.getInstance().isMac()) {
+                assertEquals("true", System.getProperty("apple.laf.useScreenMenuBar"));
+                assertEquals(Constants.APP_NAME, System.getProperty("apple.awt.application.name"));
+
+                System.setProperty("apple.laf.useScreenMenuBar", "false");
+                System.setProperty("apple.awt.application.name", "CustomApp");
+                App.configureMacMenuBar();
+                assertEquals("false", System.getProperty("apple.laf.useScreenMenuBar"));
+                assertEquals("CustomApp", System.getProperty("apple.awt.application.name"));
+            }
+        } finally {
+            restoreProperty("apple.laf.useScreenMenuBar", prevScreenMenuBar);
+            restoreProperty("apple.awt.application.name", prevAppName);
+        }
+    }
+
+    private static void restoreProperty(String key, String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, previousValue);
+        }
     }
 }
