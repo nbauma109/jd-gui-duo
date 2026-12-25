@@ -14,6 +14,7 @@ import org.jd.gui.controller.MainController;
 import org.jd.gui.model.configuration.Configuration;
 import org.jd.gui.service.configuration.ConfigurationPersister;
 import org.jd.gui.service.configuration.ConfigurationPersisterService;
+import org.jd.gui.util.PlatformService;
 import org.jd.gui.util.ThemeUtil;
 import org.jd.gui.util.net.InterProcessCommunicationUtil;
 import org.slf4j.Logger;
@@ -59,6 +60,8 @@ public class App {
         } else if (checkFlag(args, "--version", "-v")) {
             showUserMessage(buildVersionMessage());
         } else {
+            configureMacMenuBar();
+
             // Load preferences
             ConfigurationPersister persister = ConfigurationPersisterService.getInstance().get();
             Configuration configuration = persister.load();
@@ -94,6 +97,20 @@ public class App {
             controller = new MainController(configuration);
             controller.show(newList(args));
             registerOpenFileHandler();
+        }
+    }
+
+    /**
+     * Enables the native macOS screen menu bar before AWT/Swing and the Look and Feel are initialized.
+     */
+    protected static void configureMacMenuBar() {
+        if (PlatformService.getInstance().isMac()) {
+            if (System.getProperty("apple.laf.useScreenMenuBar") == null) {
+                System.setProperty("apple.laf.useScreenMenuBar", "true");
+            }
+            if (System.getProperty("apple.awt.application.name") == null) {
+                System.setProperty("apple.awt.application.name", Constants.APP_NAME);
+            }
         }
     }
 
