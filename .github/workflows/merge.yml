@@ -4,6 +4,8 @@ name: Merge
 # If Codex reaches its usage limit, requests one fallback reviewer (random per eligible head).
 # See https://github.com/nbauma109/ci (review-fallback and merge). review-relay.yml starts it
 # for a submitted review or the completion of a Devin or Kai status.
+# Rerunning a failed job starts neither: a fork's tokenless Codecov upload can be refused, and after
+# such a rerun its pull request needs a comment, or a manual run of this workflow, to be announced.
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
 # checked out or run.  A pull request labelled "hold" is left alone.  The secret PAT_TOKEN merges
