@@ -46,7 +46,7 @@ class MainWindowGuiTest extends GuiTestBase {
 
     @Test
     void dockDebugPanelMainMenuRemainsUsableInAClippedLayout() {
-        DockablePanel dock = findAll(DockablePanel.class, candidate -> candidate.isShowing()).getFirst();
+        DockablePanel dock = findAll(DockablePanel.class, java.awt.Component::isShowing).getFirst();
         GuiActionRunner.execute(() -> {
             JFrame frame = (JFrame) window.target();
             JMenu menu = (JMenu) menuItem(frame.getJMenuBar(), "Debug", "Dock Debug Panel");

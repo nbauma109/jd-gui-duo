@@ -69,6 +69,7 @@ public final class DockablePanel extends JPanel {
     private static final int EDITOR_MIN_HEIGHT = 80;
     private static final int SIDEBAR_MIN_WIDTH = 180;
     private static final int SIDEBAR_MIN_HEIGHT = 90;
+    private static final String PANEL_SUFFIX = " panel";
     private static final String POSITION_SUFFIX = ".dockPosition";
     private static final String WIDTH_SUFFIX = ".dockWidth";
     private static final String HEIGHT_SUFFIX = ".dockHeight";
@@ -150,8 +151,8 @@ public final class DockablePanel extends JPanel {
         sidebar.add(content, BorderLayout.CENTER);
 
         dockButton.setName(settings.prefix() + ".dock");
-        dockButton.setToolTipText("Move or detach the " + settings.title() + " panel");
-        dockButton.getAccessibleContext().setAccessibleName("Dock " + settings.title() + " panel");
+        dockButton.setToolTipText("Move or detach the " + settings.title() + PANEL_SUFFIX);
+        dockButton.getAccessibleContext().setAccessibleName("Dock " + settings.title() + PANEL_SUFFIX);
         dockButton.setMargin(new Insets(2, 2, 2, 2));
         dockButton.addActionListener(e -> createDockPopup().show(dockButton, 0, dockButton.getHeight()));
         updateDockButtonIcon();
@@ -181,19 +182,22 @@ public final class DockablePanel extends JPanel {
         }
         // A floating archive sidebar belongs only to its archive. Defer the check until any transient
         // detach/reparent operation (for example changing the other dock's edge) has finished.
-        addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED)) != 0) {
-                if (floatingWindow != null) {
-                    SwingUtilities.invokeLater(this::syncFloatingVisibility);
-                } else if (settings == EXPLORER && isShowing()) {
-                    SwingUtilities.invokeLater(() -> {
-                        if (isShowing()) {
-                            restoreDockedLayout();
-                        }
-                    });
+        addHierarchyListener(this::onHierarchyChanged);
+    }
+
+    private void onHierarchyChanged(HierarchyEvent e) {
+        if ((e.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED)) == 0) {
+            return;
+        }
+        if (floatingWindow != null) {
+            SwingUtilities.invokeLater(this::syncFloatingVisibility);
+        } else if (settings == EXPLORER && isShowing()) {
+            SwingUtilities.invokeLater(() -> {
+                if (isShowing()) {
+                    restoreDockedLayout();
                 }
-            }
-        });
+            });
+        }
     }
 
     /** Show or hide a session-scoped panel (such as the debugger) as a session starts or stops. */
@@ -546,7 +550,7 @@ public final class DockablePanel extends JPanel {
     private JButton createFlap(boolean collapsed) {
         JButton button = new JButton(new TriangleIcon(collapsed ? position.showDirection : position.hideDirection));
         flapButton = button;
-        String description = (collapsed ? "Show " : "Hide ") + settings.title() + " panel";
+        String description = (collapsed ? "Show " : "Hide ") + settings.title() + PANEL_SUFFIX;
         button.setName(settings.prefix() + ".flap");
         button.setToolTipText(description);
         button.getAccessibleContext().setAccessibleName(description);
