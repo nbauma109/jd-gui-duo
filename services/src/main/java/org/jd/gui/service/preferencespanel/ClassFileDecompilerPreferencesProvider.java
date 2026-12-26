@@ -10,6 +10,7 @@ package org.jd.gui.service.preferencespanel;
 
 import org.jd.gui.spi.PreferencesPanel;
 import org.jd.gui.util.ImageUtil;
+import org.jd.gui.util.parser.spotbugs.SpotBugsPreferences;
 
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
@@ -21,6 +22,7 @@ import javax.swing.Box;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -35,6 +37,7 @@ import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompile
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_PROCYON;
 import static org.jd.gui.util.decompiler.GuiPreferences.DECOMPILE_ENGINE;
+import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_SPOTBUGS;
 
 public class ClassFileDecompilerPreferencesProvider extends JPanel implements PreferencesPanel {
 
@@ -42,6 +45,7 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
 
     protected JComboBox<String> decompileEngine;
     protected JButton configureDecompiler;
+    protected JCheckBox showSpotBugs = new JCheckBox("Show SpotBugs warnings");
 
     private static final String[] DECOMPILERS = { ENGINE_JD_CORE_V1, ENGINE_JD_CORE_V0, ENGINE_CFR, ENGINE_PROCYON, ENGINE_FERNFLOWER, ENGINE_VINEFLOWER, ENGINE_JADX };
 
@@ -56,6 +60,8 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
 
         add(decompileEngine);
         add(configureDecompiler);
+        showSpotBugs.setToolTipText("Requires bytecode/source mapping in CFR, Fernflower and Vineflower, and debug info in JADX.");
+        add(showSpotBugs);
 
         JDCoreDecompilerPreferencesProvider jdCoreDecompilerPreferencesProvider = new JDCoreDecompilerPreferencesProvider(decompileEngine);
         decompilerPreferencesProviders.put(ENGINE_JD_CORE_V0, jdCoreDecompilerPreferencesProvider);
@@ -67,7 +73,17 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
         decompilerPreferencesProviders.put(ENGINE_JADX, new JadxDecompilerPreferencesProvider());
 
         decompileEngine.addActionListener(e -> jdCoreDecompilerPreferencesProvider.toggleOldOptions());
+        showSpotBugs.addActionListener(e -> synchronizeRequiredOptions());
    }
+
+    private void synchronizeRequiredOptions() {
+        Map<String, String> required = SpotBugsPreferences.requiredOptions(showSpotBugs.isSelected());
+        for (PreferencesPanel panel : decompilerPreferencesProviders.values()) {
+            if (panel instanceof AbstractDecompilerPreferencesProvider options) {
+                options.setRequiredOptions(required);
+            }
+        }
+    }
 
     public void configureDecompiler() {
         String selectedDecompiler = decompileEngine.getSelectedItem().toString();
@@ -114,6 +130,9 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     @Override
     public void loadPreferences(Map<String, String> preferences) {
         decompileEngine.setSelectedItem(preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1));
+        showSpotBugs.setSelected(Boolean.parseBoolean(preferences.get(SHOW_SPOTBUGS)));
+        // Release previously locked controls before loading a different configuration.
+        synchronizeRequiredOptions();
         for (PreferencesPanel preferencesPanel : decompilerPreferencesProviders.values()) {
             preferencesPanel.loadPreferences(preferences);
         }
@@ -122,9 +141,12 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     @Override
     public void savePreferences(Map<String, String> preferences) {
         preferences.put(DECOMPILE_ENGINE, decompileEngine.getSelectedItem().toString());
+        preferences.put(SHOW_SPOTBUGS, Boolean.toString(showSpotBugs.isSelected()));
+        synchronizeRequiredOptions();
         for (PreferencesPanel preferencesPanel : decompilerPreferencesProviders.values()) {
             preferencesPanel.savePreferences(preferences);
         }
+        SpotBugsPreferences.synchronize(preferences);
     }
 
     @Override
@@ -134,12 +156,16 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
 
     @Override
     public void addPreferencesChangeListener(PreferencesPanel.PreferencesPanelChangeListener listener) {
-        // nothing to do
+        if (listener != null) {
+            showSpotBugs.addActionListener(e -> listener.preferencesPanelChanged(this));
+        }
     }
 
     @Override
     public void restoreDefaults() {
         decompileEngine.setSelectedItem(ENGINE_JD_CORE_V1);
+        showSpotBugs.setSelected(false);
+        synchronizeRequiredOptions();
     }
 
     @Override

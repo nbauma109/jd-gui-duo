@@ -28,6 +28,7 @@ abstract class AbstractDecompilerPreferencesProvider extends JPanel implements D
     private static final long serialVersionUID = 1L;
 
     private final transient Map<String, JComponent> components = new HashMap<>();
+    private transient Map<String, String> requiredOptions = Map.of();
 
     /** How a check box is saved when it is selected, and when it is not. */
     private final String selected;
@@ -41,6 +42,28 @@ abstract class AbstractDecompilerPreferencesProvider extends JPanel implements D
 
     protected void register(String key, JComponent component) {
         components.put(key, component);
+    }
+
+    /** Keeps required metadata settings selected and prevents disabling them while the feature needs them. */
+    void setRequiredOptions(Map<String, String> options) {
+        requiredOptions.keySet().forEach(key -> {
+            JComponent component = components.get(key);
+            if (component != null) {
+                component.setEnabled(true);
+            }
+        });
+        requiredOptions = Map.copyOf(options);
+        applyRequiredOptions();
+    }
+
+    private void applyRequiredOptions() {
+        requiredOptions.forEach((key, value) -> {
+            JComponent component = components.get(key);
+            if (component != null) {
+                show(component, value);
+                component.setEnabled(false);
+            }
+        });
     }
 
     /** Adds the component of an option after a label with its name, and gives the label. */
@@ -71,6 +94,7 @@ abstract class AbstractDecompilerPreferencesProvider extends JPanel implements D
             }
             show(component, defaultValue(key, component));
         });
+        applyRequiredOptions();
     }
 
     // --- PreferencesPanel --- //
@@ -84,6 +108,7 @@ abstract class AbstractDecompilerPreferencesProvider extends JPanel implements D
                 show(component, value);
             }
         });
+        applyRequiredOptions();
     }
 
     private void show(JComponent component, String value) {
@@ -109,6 +134,7 @@ abstract class AbstractDecompilerPreferencesProvider extends JPanel implements D
 
     @Override
     public void savePreferences(Map<String, String> preferences) {
+        applyRequiredOptions();
         components.forEach((key, component) -> {
             String value = shownValue(component);
             if (isUnset(component, value)) {
