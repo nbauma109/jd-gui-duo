@@ -123,6 +123,7 @@ class RemoteDebugGuiTest extends GuiTestBase {
         placeCaretOn("Hello, ");
 
         clickMenu("Debug", "Toggle Breakpoint");
+        clickMenu("Debug", "Show Debug Panel"); // the panel is hidden while disconnected
 
         JTabbedPaneFixture tabs = window.tabbedPane(new org.assertj.swing.core.GenericTypeMatcher<JTabbedPane>(JTabbedPane.class) {
             @Override

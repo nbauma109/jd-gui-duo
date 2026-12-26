@@ -732,16 +732,12 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
 
     public void setDebugConnectedActionsEnabled(boolean enabled) {
         Runnable r = () -> {
-            boolean starting = enabled && !debugSessionActive;
             debugSessionActive = enabled;
             if (disconnectAction != null) {
                 disconnectAction.setEnabled(enabled);
             }
             if (debugPanelDock != null) {
-                debugPanelDock.setSessionActive(enabled);
-                if (starting) {
-                    debugPanelDock.showPanel();
-                }
+                debugPanelDock.setSessionActive(enabled); // Keeps a collapsed panel collapsed.
             }
         };
         if (javax.swing.SwingUtilities.isEventDispatchThread()) {

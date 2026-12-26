@@ -52,7 +52,7 @@ class MainWindowGuiTest extends GuiTestBase {
             JMenu menu = (JMenu) menuItem(frame.getJMenuBar(), "Debug", "Dock Debug Panel");
             assertThat(menu.isEnabled()).isTrue();
             java.awt.Dimension size = dock.getSize();
-            boolean initiallyHidden = dock.getComponentCount() == 1;
+            boolean initiallyHidden = dock.getComponentCount() == 1 && !(dock.getComponent(0) instanceof javax.swing.JLayeredPane);
             boolean initiallyCollapsed = dock.getComponentCount() == 2;
             try {
                 chooseDockFromMainMenu(frame, menu, "Dock Bottom");
@@ -66,6 +66,7 @@ class MainWindowGuiTest extends GuiTestBase {
             } finally {
                 chooseDockFromMainMenu(frame, menu, "Dock Right");
                 if (initiallyHidden) {
+                    dock.setSessionActive(true); // only an active-to-inactive change hides the panel
                     dock.setSessionActive(false);
                 } else if (initiallyCollapsed) {
                     java.util.Arrays.stream(((Container) dock.getComponent(0)).getComponents())

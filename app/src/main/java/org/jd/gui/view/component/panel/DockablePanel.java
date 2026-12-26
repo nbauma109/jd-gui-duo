@@ -23,13 +23,9 @@ import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.MouseInfo;
 import java.awt.Point;
-import java.awt.PointerInfo;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -58,7 +54,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JWindow;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
@@ -128,9 +123,6 @@ public final class DockablePanel extends JPanel {
     private Component previousGlassPane;
     private boolean previousGlassVisible;
     private Position previewZone;
-    private Timer dropCommitTimer;
-    private boolean draggingByHandle;
-    private boolean floatingReady;
 
     public static DockablePanel forDebugger(JComponent editor, JComponent content, Map<String, String> preferences, List<Action> debugActions) {
         return new DockablePanel(editor, content, preferences, debugActions, DEBUG, false);
@@ -773,57 +765,12 @@ public final class DockablePanel extends JPanel {
         dialog.setMinimumSize(new Dimension(260, 180));
         dialog.setSize(floatingSize);
         dialog.setLocationRelativeTo(this);
-        floatingReady = false;
-        dialog.addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentMoved(ComponentEvent e) {
-                if (floatingWindow == dialog && floatingReady && !draggingByHandle) {
-                    onTitleBarDrag(dialog);
-                }
-            }
-        });
         dragHandle.setVisible(true);
         updateDockButtonIcon();
         dialog.setVisible(true);
-        SwingUtilities.invokeLater(() -> {
-            if (floatingWindow == dialog) {
-                floatingReady = true;
-            }
-        });
-    }
-
-    private void onTitleBarDrag(JDialog dialog) {
-        PointerInfo pointer = MouseInfo.getPointerInfo();
-        Point screen = pointer != null ? pointer.getLocation()
-                : new Point(dialog.getX() + dialog.getWidth() / 2, dialog.getY() + 12);
-        updateDropPreview(screen);
-        Position target = previewZone;
-        if (target == null) {
-            stopDropCommitTimer();
-            return;
-        }
-        if (dropCommitTimer == null) {
-            dropCommitTimer = new Timer(650, e -> {
-                Position zone = previewZone;
-                stopDropCommitTimer();
-                hideDropPreview();
-                if (floatingWindow != null && zone != null) {
-                    dock(zone);
-                }
-            });
-            dropCommitTimer.setRepeats(false);
-        }
-        dropCommitTimer.restart();
-    }
-
-    private void stopDropCommitTimer() {
-        if (dropCommitTimer != null) {
-            dropCommitTimer.stop();
-        }
     }
 
     private void redockFloating() {
-        stopDropCommitTimer();
         hideDropPreview();
         disposeFloating();
         // Another archive may have changed the shared edge or collapse state while this one floated.
@@ -836,11 +783,7 @@ public final class DockablePanel extends JPanel {
     }
 
     private void disposeFloating() {
-        stopDropCommitTimer();
-        dropCommitTimer = null;
         hideDropPreview();
-        floatingReady = false;
-        draggingByHandle = false;
         if (floatingWindow != null) {
             JDialog oldWindow = floatingWindow;
             floatingSize = oldWindow.getSize();
@@ -860,8 +803,6 @@ public final class DockablePanel extends JPanel {
             @Override
             public void mousePressed(MouseEvent e) {
                 if (floatingWindow != null && SwingUtilities.isLeftMouseButton(e)) {
-                    stopDropCommitTimer();
-                    draggingByHandle = true;
                     Point screen = e.getLocationOnScreen();
                     Point windowLoc = floatingWindow.getLocation();
                     grabOffset = new Point(screen.x - windowLoc.x, screen.y - windowLoc.y);
@@ -884,9 +825,7 @@ public final class DockablePanel extends JPanel {
                     return;
                 }
                 grabOffset = null;
-                draggingByHandle = false;
                 Position target = previewZone;
-                stopDropCommitTimer();
                 hideDropPreview();
                 if (floatingWindow != null && target != null) {
                     dock(target);
