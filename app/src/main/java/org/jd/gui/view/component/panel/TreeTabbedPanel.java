@@ -47,7 +47,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
@@ -81,6 +80,7 @@ public class TreeTabbedPanel<T extends DefaultMutableTreeNode & ContainerEntryGe
     private final URI uri;
     protected final Tree tree;
     private final JTabbedPane leftTabs;
+    private final DockablePanel explorerDock;
     @SuppressWarnings("rawtypes")
     private final TabbedPanel tabbedPanel;
     private final transient List<PageChangeListener> pageChangedListeners = new ArrayList<>();
@@ -234,11 +234,17 @@ public class TreeTabbedPanel<T extends DefaultMutableTreeNode & ContainerEntryGe
         });
         leftTabs.addTab("Debug", dbgIcon, new JScrollPane(debugTree));
 
-        JSplitPane splitter = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftTabs, tabbedPanel);
-        splitter.setResizeWeight(0.2);
-
-        add(splitter, BorderLayout.CENTER);
+        explorerDock = DockablePanel.forExplorer(tabbedPanel, leftTabs, preferences);
+        add(explorerDock, BorderLayout.CENTER);
         INSTANCES.put(this, null);
+    }
+
+    public DockablePanel getExplorerDock() {
+        return explorerDock;
+    }
+
+    public void showExplorerPanel() {
+        explorerDock.showPanel();
     }
 
     private static javax.swing.Icon loadIcon(String path) {
@@ -594,6 +600,7 @@ public class TreeTabbedPanel<T extends DefaultMutableTreeNode & ContainerEntryGe
     public void preferencesChanged(Map<String, String> preferences) {
         applyTreeNodeFontSize(preferences);
         tabbedPanel.preferencesChanged(preferences);
+        explorerDock.restoreDockedLayout();
     }
 
     /**

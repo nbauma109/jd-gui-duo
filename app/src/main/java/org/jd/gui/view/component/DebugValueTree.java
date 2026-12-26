@@ -58,6 +58,7 @@ public class DebugValueTree extends LinelessTree {
     private static final int RESIZE_GRIP = 4;
 
     private double nameColumnRatio = 0.45;
+    private int lastLayoutWidth = -1;
     private final transient java.util.function.Function<DebugVariableNode.Kind, Icon> iconProvider;
     private final transient Icon topLevelIcon;
     private transient Runnable addRowAction;
@@ -98,14 +99,29 @@ public class DebugValueTree extends LinelessTree {
         return Math.max(110, (int) (getWidth() * nameColumnRatio));
     }
 
+    /** Forces the tree UI to drop cached row widths so the Value column tracks resizes immediately. */
+    private void refreshColumnLayout() {
+        TreeCellRenderer renderer = getCellRenderer();
+        if (renderer != null) {
+            firePropertyChange(CELL_RENDERER_PROPERTY, null, renderer);
+        }
+        revalidate();
+        repaint();
+    }
+
     /** Wraps this tree in a scroll pane with the Name/Value column header. */
     public JScrollPane wrapInScrollPane() {
         JScrollPane scrollPane = new JScrollPane(this);
         Header header = new Header();
         scrollPane.setColumnHeaderView(header);
-        addComponentListener(new ComponentAdapter() {
+        scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
+                int w = scrollPane.getViewport().getWidth();
+                if (w != lastLayoutWidth) {
+                    lastLayoutWidth = w;
+                    refreshColumnLayout();
+                }
                 header.repaint();
             }
         });
@@ -269,7 +285,7 @@ public class DebugValueTree extends LinelessTree {
                 public void mouseDragged(MouseEvent e) {
                     if (dragging && DebugValueTree.this.getWidth() > 0) {
                         nameColumnRatio = Math.clamp(e.getX() / (double) DebugValueTree.this.getWidth(), 0.15, 0.85);
-                        DebugValueTree.this.repaint();
+                        refreshColumnLayout();
                         repaint();
                     }
                 }

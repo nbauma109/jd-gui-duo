@@ -136,6 +136,7 @@ abstract class DebugGuiTestBase extends GuiTestBase {
     }
 
     protected static void removeAllBreakpoints() {
+        clickMenu("Debug", "Show Debug Panel"); // the panel is hidden while disconnected
         selectDebugTab("Breakpoints");
         org.assertj.swing.fixture.AbstractButtonFixture<?, ?> removeAll = breakpointButton("Remove All Breakpoints");
         if (removeAll.target().isEnabled()) {

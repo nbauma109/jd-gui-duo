@@ -37,7 +37,9 @@ import org.jd.gui.view.component.DebugValueTree;
 import org.jd.gui.view.component.IconButton;
 import org.jd.gui.view.component.LinelessTree;
 import org.jd.gui.view.component.ShadowPopupPanel;
+import org.jd.gui.view.component.panel.DockablePanel;
 import org.jd.gui.view.component.panel.MainTabbedPanel;
+import org.jd.gui.view.component.panel.TreeTabbedPanel;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -140,7 +142,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private Color findBackgroundColor;
     private Color findErrorBackgroundColor;
     private JTextField findEditor;
-    private JPanel debugVariablesPanel;
+    private DockablePanel debugPanelDock;
+    private boolean debugSessionActive;
     private JTabbedPane debugTabbedPane;
     private DefaultTreeModel debugVariablesTreeModel;
     private BreakpointListPanel breakpointListPanel;
@@ -417,6 +420,17 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             menu.addSeparator();
             menu.add(backwardAction);
             menu.add(forwardAction);
+            menu.addSeparator();
+            Action showExplorerAction = newAction("Show Explorer Panel", false, e -> {
+                if (mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> treePanel) {
+                    treePanel.showExplorerPanel();
+                }
+            });
+            menu.add(showExplorerAction);
+            JMenu explorerDockMenu = DockablePanel.createDockMenu("Dock Explorer Panel", () ->
+                    mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?> treePanel ? treePanel.getExplorerDock() : null);
+            explorerDockMenu.setEnabled(false);
+            menu.add(explorerDockMenu);
             menu = new JMenu("Search");
             menuBar.add(menu);
             menu.add(searchAction);
@@ -436,6 +450,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             menu.addSeparator();
             menu.add(toggleBreakpointAction);
             menu.add(inspectAction);
+            menu.addSeparator();
+            menu.add(newAction("Show Debug Panel", true, e -> debugPanelDock.showPanel()));
+            menu.add(DockablePanel.createDockMenu("Dock Debug Panel", () -> debugPanelDock));
             menu = new JMenu("Help");
             menuBar.add(menu);
             if (browser) {
@@ -477,7 +494,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             toolBar.add(new IconButton(forwardAction));
             panel.add(toolBar, BorderLayout.PAGE_START);
 
-            mainTabbedPanel = new MainTabbedPanel<>(api);
+            List<Action> debugActions = List.of(remoteDebugAction, resumeAction, disconnectAction, stepIntoAction,
+                    stepOverAction, stepReturnAction, dropToFrameAction, runToLineAction, toggleBreakpointAction, inspectAction);
+            mainTabbedPanel = new MainTabbedPanel<>(api, debugActions);
             mainTabbedPanel.getPageChangedListeners().add(new PageChangeListener() {
                 protected JComponent currentPage;
 
@@ -541,6 +560,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                     closeAction.setEnabled(enabled);
                     openTypeAction.setEnabled(enabled);
                     searchAction.setEnabled(enabled);
+                    boolean hasExplorer = mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof TreeTabbedPanel<?>;
+                    showExplorerAction.setEnabled(hasExplorer);
+                    explorerDockMenu.setEnabled(hasExplorer);
                     saveAllSourcesAction.setEnabled(mainTabbedPanel.getTabbedPane().getSelectedComponent() instanceof SourcesSavable);
 
                     if (tabCount < lastTabCount) {
@@ -551,8 +573,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                 }
             });
             mainTabbedPanel.preferencesChanged(configuration.getPreferences());
-            panel.add(mainTabbedPanel, BorderLayout.CENTER);
-            panel.add(createDebugVariablesPanel(), BorderLayout.LINE_END);
+            debugPanelDock = DockablePanel.forDebugger(mainTabbedPanel, createDebugVariablesPanel(), configuration.getPreferences(),
+                    debugActions);
+            panel.add(debugPanelDock, BorderLayout.CENTER);
 
             panel.add(findPanel, BorderLayout.PAGE_END);
             mainFrame.add(panel);
@@ -709,8 +732,12 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
 
     public void setDebugConnectedActionsEnabled(boolean enabled) {
         Runnable r = () -> {
+            debugSessionActive = enabled;
             if (disconnectAction != null) {
                 disconnectAction.setEnabled(enabled);
+            }
+            if (debugPanelDock != null) {
+                debugPanelDock.setSessionActive(enabled); // Keeps a collapsed panel collapsed.
             }
         };
         if (javax.swing.SwingUtilities.isEventDispatchThread()) {
@@ -1010,10 +1037,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
             if (!variables.isEmpty()) {
                 debugTabbedPane.setSelectedIndex(0);
             }
-            debugVariablesPanel.setVisible(true);
-            debugVariablesPanel.revalidate();
-            debugVariablesPanel.repaint();
-            mainFrame.validate();
+            if (debugSessionActive) {
+                debugPanelDock.showUnlessCollapsed();
+            }
         });
     }
 
@@ -1071,10 +1097,9 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
                         bp.length <= 3 || Boolean.parseBoolean(bp[3])));
             }
             breakpointListPanel.setBreakpoints(rows);
-            debugVariablesPanel.setVisible(true);
-            debugVariablesPanel.revalidate();
-            debugVariablesPanel.repaint();
-            mainFrame.validate();
+            if (debugSessionActive) {
+                debugPanelDock.showUnlessCollapsed();
+            }
         });
     }
 
@@ -1097,10 +1122,8 @@ public class MainView<T extends JComponent & UriGettable> implements UriOpenable
     private static final String EXPRESSIONS_TITLE = "Expressions";
 
     private JPanel createDebugVariablesPanel() {
-        debugVariablesPanel = new JPanel(new BorderLayout(0, 4));
+        JPanel debugVariablesPanel = new JPanel(new BorderLayout(0, 4));
         debugVariablesPanel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        debugVariablesPanel.setPreferredSize(new Dimension(440, 0));
-        debugVariablesPanel.setVisible(false);
 
         debugTabbedPane = new JTabbedPane();
 
