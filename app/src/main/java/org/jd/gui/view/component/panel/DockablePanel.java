@@ -54,6 +54,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JWindow;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
@@ -569,6 +570,11 @@ public final class DockablePanel extends JPanel {
         return button;
     }
 
+    /** The macOS screen menu bar paints menu icons to an image, without a component. */
+    private static Color iconColor(Component c) {
+        return c != null ? c.getForeground() : UIManager.getColor("MenuItem.foreground");
+    }
+
     /** A small vector icon showing a docked sidebar edge, or a detached floating window when {@code side} is null. */
     record DockIcon(Position side) implements Icon {
         private static final int SIZE = 14;
@@ -582,7 +588,7 @@ public final class DockablePanel extends JPanel {
         @Override
         public void paintIcon(Component c, Graphics g, int x, int y) {
             Graphics2D g2 = (Graphics2D) g.create(x, y, SIZE, SIZE);
-            g2.setColor(c.getForeground());
+            g2.setColor(iconColor(c));
             if (side == null) {
                 g2.drawRect(1, 3, 9, 8);
                 g2.fillRect(5, 1, 8, 2);
@@ -614,7 +620,7 @@ public final class DockablePanel extends JPanel {
         @Override
         public void paintIcon(Component c, Graphics g, int x, int y) {
             Graphics2D g2 = (Graphics2D) g.create(x, y, WIDTH, HEIGHT);
-            g2.setColor(c.getForeground());
+            g2.setColor(iconColor(c));
             for (int row = 0; row < 3; row++) {
                 int dy = 1 + row * 4;
                 g2.fillRect(1, dy, 2, 2);
@@ -645,7 +651,7 @@ public final class DockablePanel extends JPanel {
                 default -> { xs = new int[] {4, 0, 7}; ys = new int[] {7, 0, 0}; }
             }
             Graphics copy = g.create(x, y, SIZE, SIZE);
-            copy.setColor(c.getForeground());
+            copy.setColor(iconColor(c));
             copy.fillPolygon(xs, ys, 3);
             copy.dispose();
         }

@@ -56,6 +56,20 @@ class DockablePanelTest {
     private static final String FLOATING = "Floating Window";
 
     @Test
+    void menuIconsPaintWithoutAComponent() {
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D graphics = image.createGraphics();
+        try {
+            for (javax.swing.Icon icon : List.of(new DockablePanel.DockIcon(null), new DockablePanel.GripIcon(),
+                    new DockablePanel.TriangleIcon(SwingConstants.WEST))) {
+                org.assertj.core.api.Assertions.assertThatCode(() -> icon.paintIcon(null, graphics, 0, 0)).doesNotThrowAnyException();
+            }
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    @Test
     void openingThePanelUsesTheRightSideAndUpdatesDoNotResetTheDivider() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Fixture fixture = new Fixture();
