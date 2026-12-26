@@ -18,11 +18,14 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,10 +66,15 @@ class ClassFilePageSpotBugsTest {
         return new ClassFilePage(CompiledEntries.api(preferences(true)), entry);
     }
 
+    /** The messages of the SpotBugs warnings of the page; only for the event dispatch thread. */
+    private static List<String> messages(ClassFilePage page) {
+        return page.textArea.getParserNotices().stream()
+                .map(ParserNotice::getMessage).filter(message -> message.startsWith("SpotBugs")).toList();
+    }
+
     private static List<String> warnings(ClassFilePage page) throws Exception {
         AtomicReference<List<String>> warnings = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> warnings.set(page.textArea.getParserNotices().stream()
-                .map(ParserNotice::getMessage).filter(message -> message.startsWith("SpotBugs")).toList()));
+        SwingUtilities.invokeAndWait(() -> warnings.set(messages(page)));
         return warnings.get();
     }
 
@@ -82,19 +90,19 @@ class ClassFilePageSpotBugsTest {
         frame.dispose(); // removes the page from the screen, which cancels its analysis
     }
 
-    private static void waitUntil(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 60_000;
-        while (!condition.getAsBoolean() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
-        assertThat(condition.getAsBoolean()).isTrue();
-    }
-
-    private static boolean warned(ClassFilePage page) {
+    /** Checks the condition on the event dispatch thread until it holds. */
+    private static void waitUntil(BooleanSupplier condition) throws Exception {
+        CompletableFuture<Void> met = new CompletableFuture<>();
+        Timer timer = new Timer(50, e -> {
+            if (condition.getAsBoolean()) {
+                met.complete(null);
+            }
+        });
+        timer.start();
         try {
-            return !warnings(page).isEmpty();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
+            met.get(60, TimeUnit.SECONDS);
+        } finally {
+            timer.stop();
         }
     }
 
@@ -103,14 +111,14 @@ class ClassFilePageSpotBugsTest {
         ClassFilePage page = page(entry());
         SwingUtilities.invokeAndWait(() -> display(page));
 
-        waitUntil(() -> warned(page));
+        waitUntil(() -> !messages(page).isEmpty());
         assertThat(warnings(page)).anyMatch(message -> message.contains("RV_ABSOLUTE_VALUE_OF_HASHCODE"));
 
         SwingUtilities.invokeAndWait(() -> page.preferencesChanged(preferences(false)));
-        waitUntil(() -> !warned(page));
+        waitUntil(() -> messages(page).isEmpty());
 
         SwingUtilities.invokeAndWait(() -> page.preferencesChanged(preferences(true)));
-        waitUntil(() -> warned(page));
+        waitUntil(() -> !messages(page).isEmpty());
         SwingUtilities.invokeAndWait(() -> close(page));
     }
 
@@ -128,7 +136,7 @@ class ClassFilePageSpotBugsTest {
         // the analyses share one thread: this one ends after the two others
         ClassFilePage last = page(entry());
         SwingUtilities.invokeAndWait(() -> display(last));
-        waitUntil(() -> warned(last));
+        waitUntil(() -> !messages(last).isEmpty());
 
         assertThat(warnings(failing)).isEmpty();
         assertThat(warnings(cancelled)).isEmpty();
