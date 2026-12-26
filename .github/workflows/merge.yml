@@ -55,7 +55,9 @@ jobs:
            contains(github.event.comment.body, 'find any major issues')) ||
           startsWith(github.event.comment.body, 'You have reached your Codex usage limits'))) ||
         (github.event.comment.user.login == 'sourcery-ai[bot]' &&
-         startsWith(github.event.comment.body, 'Sorry')) ||
+         (startsWith(github.event.comment.body, 'Sorry') || startsWith(github.event.comment.body, '**Sorry'))) ||
+        (github.event.comment.user.login == 'kaicontext[bot]' &&
+         contains(github.event.comment.body, 'Kai will review this change in about')) ||
         (github.event.comment.user.login == 'coderabbitai[bot]' &&
          contains(github.event.comment.body, 'Review limit reached'))))
     runs-on: ubuntu-latest

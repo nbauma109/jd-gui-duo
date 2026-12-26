@@ -29,6 +29,7 @@ jobs:
          github.event.review.user.login == 'coderabbitai[bot]')) ||
        (github.event.review.user.login == 'sourcery-ai[bot]' &&
         (startsWith(github.event.review.body, 'Sorry') ||
+         startsWith(github.event.review.body, '**Sorry') ||
          startsWith(github.event.review.body, 'Hey - I''ve reviewed your changes and they look great!'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
