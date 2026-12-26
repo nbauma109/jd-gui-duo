@@ -4,6 +4,8 @@ name: Merge
 # If Codex reaches its usage limit, requests one fallback reviewer (random per eligible head).
 # See https://github.com/nbauma109/ci (review-fallback and merge). review-relay.yml starts it
 # for a submitted review or the completion of a Devin or Kai status.
+# Rerunning a failed job starts neither: a fork's tokenless Codecov upload can be refused, and after
+# such a rerun its pull request needs a comment, or a manual run of this workflow, to be announced.
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
 # checked out or run.  A pull request labelled "hold" is left alone.  The secret PAT_TOKEN merges
@@ -68,18 +70,22 @@ jobs:
       pull-requests: write
       statuses: read
     steps:
-      - uses: nbauma109/ci/review-fallback@84a95016e1b726e0bd55ed8eddd3db79ce2f1e2f
+      - uses: nbauma109/ci/review-fallback@ecd3579ed131b079f1c63a521bb56a95e7139672
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           request-token: ${{ secrets.CODEX_GITHUB_TOKEN }}
           fallback-reviewer: random
 
-      - uses: nbauma109/ci/merge@84a95016e1b726e0bd55ed8eddd3db79ce2f1e2f
+      - uses: nbauma109/ci/merge@ecd3579ed131b079f1c63a521bb56a95e7139672
         with:
           pull-request: ${{ github.event.issue.number || github.event.check_run.pull_requests[0].number || inputs.pull_request }}
           workflows-token: ${{ secrets.PAT_TOKEN }}
           delete-branch: true
           # Announce readiness while keeping the pull request open for Claude Code Auto-fix.
           auto-merge: false
+          # The gates of a pull request from a fork: SonarQube Cloud does not analyse those.
+          contributor-checks: |
+            Codecov gate
+            Review threads gate
           # A merge made with the token of a workflow starts no workflow.
           start-workflows: tests.yml packaging-tests.yml jitpack.yml update-pull-requests.yml

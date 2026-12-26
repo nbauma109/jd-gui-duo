@@ -3,6 +3,7 @@ name: Review relay
 # A review starts no workflow of the default branch, so this one starts merge.yml there for the
 # reviews which matter. merge.yml checks the verdict and every gate itself.
 # Devin and Kai also post a commit status that can finish after the review is submitted.
+# A review of a pull request from a fork may start nothing itself: fork-review.yml relays it.
 on:
   pull_request_review:
     types: [ submitted ]
@@ -58,9 +59,10 @@ jobs:
           SHA: ${{ github.event.sha }}
         run: |
           [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          pulls="$(gh api --paginate "repos/${REPOSITORY}/commits/${SHA}/pulls?per_page=100" \
-            --jq '.[] | select(.state == "open" and .head.sha == env.SHA and
-              .head.repo.full_name == env.REPOSITORY and .user.login == env.OWNER) | .number')"
+          # The pull requests of a commit do not include those of forks: the open ones are listed.
+          pulls="$(gh api --paginate "repos/${REPOSITORY}/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.sha == env.SHA and .head.repo != null and
+              (.head.repo.full_name != env.REPOSITORY or .user.login == env.OWNER)) | .number')"
           while read -r pull; do
             [[ -n "${pull}" ]] || continue
             [[ "${pull}" =~ ^[0-9]+$ ]] || exit 1
