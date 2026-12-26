@@ -90,7 +90,8 @@ class SpotBugsLineMappingTest {
                     ? SpotBugsLineMapping.realignedLines(result.getDecompiledOutput())
                     : SpotBugsLineMapping.recordedLines(result);
             RSyntaxDocument document = new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_JAVA);
-            document.insertString(0, result.getDecompiledOutput(), null);
+            // RSyntaxTextArea's tokenizer rejects the carriage returns that some engines emit on Windows.
+            document.insertString(0, result.getDecompiledOutput().replace("\r\n", "\n"), null);
             SpotBugsParser parser = new SpotBugsParser(() -> mapping);
             parser.setFindings(findings);
             List<ParserNotice> notices = parser.parse(document, SyntaxConstants.SYNTAX_STYLE_JAVA).getNotices();
@@ -104,6 +105,28 @@ class SpotBugsLineMappingTest {
                 assertTrue(actual.contains(finding.sourceLine() == 9 ? ".equals(" : ".hashCode()"), context + ": " + actual);
             }
         }
+    }
+
+    @Test
+    void findingsOfNestedClassesAreReported() throws Exception {
+        Path file = directory.resolve("Outer.java");
+        Files.writeString(file, """
+                public class Outer {
+                    static class Inner {
+                        static int badHash(String value) {
+                            return Math.abs(value.hashCode()) % 3;
+                        }
+                    }
+                }
+                """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "8", "-g", "-d", directory.toString(), file.toString()));
+
+        List<SpotBugsAnalyzer.Finding> nested = SpotBugsAnalyzer.analyze(Files.readAllBytes(directory.resolve("Outer.class")),
+                List.of(Files.readAllBytes(directory.resolve("Outer$Inner.class"))), null);
+
+        assertTrue(nested.stream().anyMatch(f -> f.type().equals("RV_ABSOLUTE_VALUE_OF_HASHCODE") && f.sourceLine() == 4),
+                nested.toString());
     }
 
     @Test

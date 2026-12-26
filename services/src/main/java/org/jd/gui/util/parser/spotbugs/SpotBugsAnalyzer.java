@@ -33,12 +33,30 @@ public final class SpotBugsAnalyzer {
     }
 
     public static List<Finding> analyze(Container.Entry entry) throws IOException, InterruptedException {
-        byte[] bytes;
-        try (InputStream input = entry.getInputStream()) {
-            bytes = input.readAllBytes();
-        }
+        byte[] bytes = read(entry);
         URI uri = entry.getContainer().getRoot().getParent().getUri();
-        return analyze(bytes, auxiliaryPath(uri, new ClassReader(bytes).getClassName()));
+        return analyze(bytes, nestedClasses(entry), auxiliaryPath(uri, new ClassReader(bytes).getClassName()));
+    }
+
+    private static byte[] read(Container.Entry entry) throws IOException {
+        try (InputStream input = entry.getInputStream()) {
+            return input.readAllBytes();
+        }
+    }
+
+    /** The editor shows nested, local and anonymous classes inside their outer class, so they are analyzed too. */
+    private static List<byte[]> nestedClasses(Container.Entry entry) throws IOException {
+        Container.Entry parent = entry.getParent();
+        List<byte[]> classes = new ArrayList<>();
+        if (parent != null) {
+            String prefix = entry.getPath().substring(0, entry.getPath().length() - ".class".length()) + '$';
+            for (Container.Entry sibling : parent.getChildren().values()) {
+                if (sibling.getPath().startsWith(prefix) && sibling.getPath().endsWith(".class")) {
+                    classes.add(read(sibling));
+                }
+            }
+        }
+        return classes;
     }
 
     private static Path auxiliaryPath(URI uri, String internalName) {
@@ -61,16 +79,22 @@ public final class SpotBugsAnalyzer {
     }
 
     static List<Finding> analyze(byte[] bytes, Path auxiliaryPath) throws IOException, InterruptedException {
+        return analyze(bytes, List.of(), auxiliaryPath);
+    }
+
+    static List<Finding> analyze(byte[] bytes, List<byte[]> nestedClasses, Path auxiliaryPath)
+            throws IOException, InterruptedException {
         String internalName = new ClassReader(bytes).getClassName();
         String className = internalName.replace('/', '.');
-        // One application class; an enclosing archive is only a dependency lookup path.
+        // One top-level class and its nested classes; an enclosing archive is only a dependency lookup path.
         // Using the real class name in a temporary JAR also works for nested/virtual containers.
         Path jar = Files.createTempFile("jd-gui-spotbugs-", ".jar");
         try {
             try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
-                out.putNextEntry(new JarEntry(internalName + ".class"));
-                out.write(bytes);
-                out.closeEntry();
+                write(out, internalName, bytes);
+                for (byte[] nested : nestedClasses) {
+                    write(out, new ClassReader(nested).getClassName(), nested);
+                }
             }
             try (Project project = new Project(); FindBugs2 engine = new FindBugs2()) {
                 project.addFile(jar.toString());
@@ -91,7 +115,8 @@ public final class SpotBugsAnalyzer {
                 List<Finding> findings = new ArrayList<>();
                 for (BugInstance bug : reporter.getBugCollection()) {
                     SourceLineAnnotation line = bug.getPrimarySourceLineAnnotation();
-                    if (className.equals(line.getClassName()) && line.getStartLine() > 0) {
+                    String found = line.getClassName();
+                    if ((className.equals(found) || found.startsWith(className + '$')) && line.getStartLine() > 0) {
                         findings.add(new Finding(line.getStartLine(), bug.getBugRank(), bug.getType(), bug.getMessage()));
                     }
                 }
@@ -101,5 +126,11 @@ public final class SpotBugsAnalyzer {
         } finally {
             Files.deleteIfExists(jar);
         }
+    }
+
+    private static void write(JarOutputStream out, String internalName, byte[] bytes) throws IOException {
+        out.putNextEntry(new JarEntry(internalName + ".class"));
+        out.write(bytes);
+        out.closeEntry();
     }
 }

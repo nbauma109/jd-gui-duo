@@ -123,6 +123,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     private final transient SpotBugsParser spotBugsParser = new SpotBugsParser(() -> spotBugsLineNumbers);
     private transient SwingWorker<List<Finding>, Void> spotBugsWorker;
     private transient List<Finding> spotBugsFindings;
+    private boolean spotBugsFailed;
     private boolean spotBugsEnabled;
 
     private int maximumLineNumber = -1;
@@ -171,12 +172,13 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     private void refreshSpotBugs() {
         if (!spotBugsEnabled) {
             cancelSpotBugs();
+            spotBugsFailed = false; // Switching SpotBugs off and on again retries a failed analysis.
             spotBugsParser.setFindings(List.of());
             textArea.forceReparsing(spotBugsParser);
         } else if (spotBugsFindings != null) {
             spotBugsParser.setFindings(spotBugsFindings);
             textArea.forceReparsing(spotBugsParser);
-        } else if (isDisplayable() && spotBugsWorker == null) {
+        } else if (isDisplayable() && spotBugsWorker == null && !spotBugsFailed) {
             spotBugsWorker = new SwingWorker<>() {
                 @Override
                 protected List<Finding> doInBackground() throws Exception {
@@ -198,6 +200,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     } catch (ExecutionException e) {
+                        spotBugsFailed = true;
                         LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
                     }
                 }
