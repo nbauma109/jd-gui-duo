@@ -34,13 +34,17 @@ import java.awt.Frame;
 import java.awt.Window;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JTabbedPane;
 import javax.swing.JTree;
@@ -80,7 +84,7 @@ abstract class GuiTestBase {
             }
         });
         for (int i = 0; i < 10 && isMenuEnabled("File", "Close"); i++) {
-            window.menuItemWithPath("File", "Close").click();
+            mainMenuItem("File", "Close").click();
             robot.waitForIdle();
         }
     }
@@ -102,13 +106,32 @@ abstract class GuiTestBase {
 
     // ---------------------------------------------------------------- menus & dialogs
 
+    /** AssertJ's path finder searches all windows, including detached Debug menus. */
+    protected static JMenuItem menuItem(JMenuBar menuBar, String... path) {
+        Container parent = menuBar;
+        JMenuItem item = null;
+        for (String label : path) {
+            item = Arrays.stream(parent.getComponents()).filter(JMenuItem.class::isInstance)
+                    .map(JMenuItem.class::cast).filter(candidate -> label.equals(candidate.getText())).findFirst().orElseThrow();
+            if (item instanceof JMenu menu) {
+                parent = menu.getPopupMenu();
+            }
+        }
+        return item;
+    }
+
+    protected static JMenuItemFixture mainMenuItem(String... path) {
+        JMenuItem item = GuiActionRunner.execute(() -> menuItem(((JFrame) window.target()).getJMenuBar(), path));
+        return new JMenuItemFixture(robot, item);
+    }
+
     protected static void clickMenu(String... path) {
-        window.menuItemWithPath(path).click();
+        mainMenuItem(path).click();
         robot.waitForIdle();
     }
 
     protected static boolean isMenuEnabled(String... path) {
-        JMenuItem item = window.menuItemWithPath(path).target();
+        JMenuItem item = mainMenuItem(path).target();
         return GuiActionRunner.execute(item::isEnabled);
     }
 

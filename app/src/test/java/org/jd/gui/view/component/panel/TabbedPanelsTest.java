@@ -332,12 +332,108 @@ class TabbedPanelsTest {
             panel.tree.setModel(new DefaultTreeModel(root));
         }
 
+        private javax.swing.JSplitPane split() {
+            return ((DockablePanel) panel.getComponent(0)).getSplitPane();
+        }
+
         JTabbedPane leftTabs() {
-            return (JTabbedPane) ((javax.swing.JSplitPane) panel.getComponent(0)).getLeftComponent();
+            JPanel left = (JPanel) split().getLeftComponent();
+            return (JTabbedPane) ((java.awt.BorderLayout) left.getLayout()).getLayoutComponent(java.awt.BorderLayout.CENTER);
         }
 
         JTabbedPane pages() {
-            return ((TabbedPanel<?>) ((javax.swing.JSplitPane) panel.getComponent(0)).getRightComponent()).getTabbedPane();
+            JPanel right = (JPanel) split().getRightComponent();
+            return ((TabbedPanel<?>) right.getComponent(0)).getTabbedPane();
+        }
+    }
+
+    @Test
+    void switchingArchiveAdoptsUpdatedExplorerPreferences() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Archive first = new Archive(api());
+            Archive second = new Archive(api());
+            MainTabbedPanel<TreeTabbedPanel<Node>> main = new MainTabbedPanel<>(api());
+            main.preferencesChanged(preferences);
+            main.addPage("first.jar", () -> null, "first", first.panel);
+            main.addPage("second.jar", () -> null, "second", second.panel);
+            main.setSize(1000, 700);
+            main.getTabbedPane().setSelectedIndex(0);
+            DockablePanel firstDock = first.panel.getExplorerDock();
+            DockablePanel secondDock = second.panel.getExplorerDock();
+            item(firstDock.createDockPopup(), "Dock Bottom").doClick(0);
+            layoutTree(main);
+            first.split().setDividerLocation(360);
+            int savedHeight = Integer.parseInt(preferences.get("UIProjectExplorer.dockHeight"));
+            // Set the shared collapse preference via the actual flap.
+            javax.swing.JButton flap = java.util.Arrays.stream(first.split().getParent().getComponents())
+                    .filter(javax.swing.JButton.class::isInstance).map(javax.swing.JButton.class::cast)
+                    .filter(button -> "UIProjectExplorer.flap".equals(button.getName())).findFirst().orElseThrow();
+            flap.doClick(0);
+            main.getTabbedPane().setSelectedIndex(1);
+            assertThat(secondDock.getSplitPane()).isNull();
+            assertThat(item(secondDock.createDockPopup(), "Dock Bottom").isSelected()).isTrue();
+            second.panel.showExplorerPanel();
+            layoutTree(main);
+            assertThat(second.split().getOrientation()).isEqualTo(javax.swing.JSplitPane.VERTICAL_SPLIT);
+            assertThat(second.split().getRightComponent().getHeight()).isEqualTo(savedHeight);
+        });
+    }
+
+    @Test
+    void archiveTabChromeIncludesTheLookAndFeelContentBorder() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            MainTabbedPanel<Page> main = new MainTabbedPanel<>(api());
+            main.preferencesChanged(preferences);
+            Page page = new Page("/archive.jar");
+            main.addPage("archive.jar", () -> null, "archive", page);
+            main.setSize(500, 300);
+            layoutTree(main);
+            assertThat(page.getWidth()).isPositive();
+            assertThat(page.getHeight()).isPositive();
+            assertThat(main.tabChromeExtent(true)).isGreaterThanOrEqualTo(main.getWidth() - page.getWidth());
+            assertThat(main.tabChromeExtent(false)).isGreaterThanOrEqualTo(main.getHeight() - page.getHeight());
+        });
+    }
+
+    @Test
+    void anOuterDockReservesSpaceForTheSelectedArchivesEditorAndExplorer() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (boolean horizontal : List.of(true, false)) {
+                preferences.put("UIRemoteDebug.dockPosition", horizontal ? "RIGHT" : "BOTTOM");
+                preferences.put("UIProjectExplorer.dockPosition", horizontal ? "LEFT" : "TOP");
+                Archive archive = new Archive(api());
+                MainTabbedPanel<TreeTabbedPanel<Node>> main = new MainTabbedPanel<>(api());
+                main.preferencesChanged(preferences);
+                main.addPage("x.jar", () -> null, "archive", archive.panel);
+                DockablePanel debug = DockablePanel.forDebugger(main, new JPanel(), preferences, List.of());
+                debug.showPanel();
+                debug.setSize(1000, 700);
+                layoutTree(debug);
+                debug.getSplitPane().setDividerLocation(1);
+                layoutTree(debug);
+                Component editor = archive.split().getRightComponent();
+                Component explorer = archive.split().getLeftComponent();
+                assertThat(horizontal ? editor.getWidth() : editor.getHeight()).isGreaterThanOrEqualTo(horizontal ? 160 : 80);
+                assertThat(horizontal ? explorer.getWidth() : explorer.getHeight()).isGreaterThanOrEqualTo(horizontal ? 180 : 90);
+                if (!horizontal) {
+                    Map<String, String> saved = Map.copyOf(preferences);
+                    debug.setSize(1000, 128);
+                    layoutTree(debug);
+                    assertThat(debug.getSplitPane().getRightComponent().getHeight()).isPositive();
+                    assertThat(explorer.getHeight()).isPositive();
+                    assertThat(editor.getHeight()).isPositive();
+                    assertThat(preferences).isEqualTo(saved);
+                }
+            }
+        });
+    }
+
+    private static void layoutTree(java.awt.Container container) {
+        container.doLayout();
+        for (Component component : container.getComponents()) {
+            if (component instanceof java.awt.Container child) {
+                layoutTree(child);
+            }
         }
     }
 
