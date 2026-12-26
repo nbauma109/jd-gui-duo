@@ -179,34 +179,38 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             spotBugsParser.setFindings(spotBugsFindings);
             textArea.forceReparsing(spotBugsParser);
         } else if (isDisplayable() && spotBugsWorker == null && !spotBugsFailed) {
-            spotBugsWorker = new SwingWorker<>() {
-                @Override
-                protected List<Finding> doInBackground() throws Exception {
-                    return SpotBugsAnalyzer.analyze(entry);
-                }
-
-                @Override
-                protected void done() {
-                    if (spotBugsWorker != this) {
-                        return;
-                    }
-                    spotBugsWorker = null;
-                    if (isCancelled()) {
-                        return;
-                    }
-                    try {
-                        spotBugsFindings = get();
-                        refreshSpotBugs();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    } catch (ExecutionException e) {
-                        spotBugsFailed = true;
-                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
-                    }
-                }
-            };
-            SPOTBUGS_EXECUTOR.execute(spotBugsWorker);
+            startSpotBugsAnalysis();
         }
+    }
+
+    private void startSpotBugsAnalysis() {
+        spotBugsWorker = new SwingWorker<>() {
+            @Override
+            protected List<Finding> doInBackground() throws Exception {
+                return SpotBugsAnalyzer.analyze(entry);
+            }
+
+            @Override
+            protected void done() {
+                if (spotBugsWorker != this) {
+                    return;
+                }
+                spotBugsWorker = null;
+                if (isCancelled()) {
+                    return;
+                }
+                try {
+                    spotBugsFindings = get();
+                    refreshSpotBugs();
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    spotBugsFailed = true;
+                    LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
+                }
+            }
+        };
+        SPOTBUGS_EXECUTOR.execute(spotBugsWorker);
     }
 
     @Override

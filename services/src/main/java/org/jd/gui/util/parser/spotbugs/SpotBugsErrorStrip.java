@@ -52,15 +52,7 @@ public final class SpotBugsErrorStrip extends ErrorStrip {
         super.doLayout();
         bugsByLine.clear();
         compilerByLine.clear();
-        for (ParserNotice notice : area.getParserNotices()) {
-            if (notice instanceof SpotBugsParser.Notice bug) {
-                bugsByLine.merge(bug.getLine(), bug,
-                        (first, second) -> first.finding().rank() <= second.finding().rank() ? first : second);
-            } else if (notice.getLevel().isEqualToOrWorseThan(getLevelThreshold())) {
-                compilerByLine.merge(notice.getLine(), notice, (first, second) ->
-                        first.getLevel().getNumericValue() <= second.getLevel().getNumericValue() ? first : second);
-            }
-        }
+        collectNotices();
 
         // RSTA 4.1's marker painting hook is public API; its native marker children
         // are normally 10x5. Give them space for the bug glyph, leaving the native
@@ -69,9 +61,21 @@ public final class SpotBugsErrorStrip extends ErrorStrip {
             if (bugsByLine.isEmpty()) {
                 marker.setSize(COMPILER_WIDTH, COMPILER_HEIGHT);
             } else {
-                int y = Math.max(0, Math.min(marker.getY() - (MARKER_HEIGHT - COMPILER_HEIGHT) / 2,
-                        getHeight() - MARKER_HEIGHT));
+                int y = Math.clamp(marker.getY() - (MARKER_HEIGHT - COMPILER_HEIGHT) / 2L,
+                        0, Math.max(0, getHeight() - MARKER_HEIGHT));
                 marker.setBounds(marker.getX(), y, MARKER_WIDTH, MARKER_HEIGHT);
+            }
+        }
+    }
+
+    private void collectNotices() {
+        for (ParserNotice notice : area.getParserNotices()) {
+            if (notice instanceof SpotBugsParser.Notice bug) {
+                bugsByLine.merge(bug.getLine(), bug,
+                        (first, second) -> first.finding().rank() <= second.finding().rank() ? first : second);
+            } else if (notice.getLevel().isEqualToOrWorseThan(getLevelThreshold())) {
+                compilerByLine.merge(notice.getLine(), notice, (first, second) ->
+                        first.getLevel().getNumericValue() <= second.getLevel().getNumericValue() ? first : second);
             }
         }
     }

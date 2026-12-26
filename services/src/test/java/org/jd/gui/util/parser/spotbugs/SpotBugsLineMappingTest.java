@@ -130,6 +130,19 @@ class SpotBugsLineMappingTest {
     }
 
     @Test
+    void theClassPathOfAClassIsItsArchiveOrItsRootDirectory() throws Exception {
+        Path archive = Files.createFile(directory.resolve("classpath.jar"));
+        Path exploded = directory.resolve("demo/Buggy.class");
+
+        assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(directory.toUri(), "demo/Buggy"));
+        assertEquals(archive, SpotBugsAnalyzer.auxiliaryPath(archive.toUri(), "demo/Buggy"));
+        assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(exploded.toUri(), "demo/Buggy"));
+        assertNull(SpotBugsAnalyzer.auxiliaryPath(directory.resolve("Other.class").toUri(), "demo/Buggy"));
+        assertNull(SpotBugsAnalyzer.auxiliaryPath(java.net.URI.create("http://host/a.jar"), "demo/Buggy"));
+        assertNull(SpotBugsAnalyzer.auxiliaryPath(null, "demo/Buggy"));
+    }
+
+    @Test
     void rejectsSyntheticIdentityMapsButKeepsExplicitAlignedRows() {
         DecompilationResult result = new DecompilationResult();
         result.setDecompiledOutput("class Buggy {\n    void run() {}\n}\n");

@@ -17,6 +17,7 @@ final class SpotBugsSample {
         return Pattern.compile("[");
     }
 
+    @SuppressWarnings("java:S9344") // the AND with zero is what SpotBugs has to find
     int redundantMath(int value) {
         return value & 0;
     }

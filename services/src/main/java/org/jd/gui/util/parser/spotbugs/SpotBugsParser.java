@@ -73,6 +73,16 @@ public final class SpotBugsParser extends AbstractParser {
             setShowInEditor(false);
         }
 
+        @Override
+        public boolean equals(Object other) {
+            return this == other || other instanceof Notice notice && super.equals(other) && finding.equals(notice.finding);
+        }
+
+        @Override
+        public int hashCode() {
+            return super.hashCode();
+        }
+
         Finding finding() {
             return finding;
         }
