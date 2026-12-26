@@ -38,6 +38,7 @@ public final class GuiPreferences {
     public static final String DEFAULT_DIFF_CHANGED_DARK_COLOR   = "0x284664";
     public static final String ERROR_BACKGROUND_COLOR            = "JdGuiPreferences.errorBackgroundColor";
     public static final String DECOMPILE_ENGINE                  = "ClassFileDecompilerPreferences.decompileEngine";
+    public static final String SHOW_SPOTBUGS = "ClassFileDecompilerPreferences.showSpotBugs";
     public static final String SHOW_COMPILER_ERRORS              = "ClassFileDecompilerPreferences.showCompilerErrors";
     public static final String SHOW_COMPILER_WARNINGS            = "ClassFileDecompilerPreferences.showCompilerWarnings";
     public static final String SHOW_COMPILER_INFO                = "ClassFileDecompilerPreferences.showCompilerInfo";

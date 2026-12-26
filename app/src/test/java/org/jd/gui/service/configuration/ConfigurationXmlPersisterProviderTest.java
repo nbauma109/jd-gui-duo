@@ -175,6 +175,22 @@ class ConfigurationXmlPersisterProviderTest {
     }
 
     @Test
+    void spotBugsMetadataPreferencesAreSynchronizedWhenLoadingAnOlderConfiguration() throws IOException {
+        needsAScreen();
+        ConfigurationXmlPersisterProvider persister = persister();
+        Files.writeString(file, "<configuration><preferences><" + GuiPreferences.SHOW_SPOTBUGS
+                + ">true</" + GuiPreferences.SHOW_SPOTBUGS + "><trackbytecodeloc>false</trackbytecodeloc>"
+                + "</preferences></configuration>", StandardCharsets.UTF_8);
+
+        Configuration read = persister.load();
+        assertThat(read.getPreferences()).containsAllEntriesOf(
+                org.jd.gui.util.parser.spotbugs.SpotBugsPreferences.requiredOptions(true));
+        persister.save(read);
+        assertThat(persister.load().getPreferences()).containsAllEntriesOf(
+                org.jd.gui.util.parser.spotbugs.SpotBugsPreferences.requiredOptions(true));
+    }
+
+    @Test
     void theVersionOfJdCoreComesFromTheManifestOrIsSnapshot() {
         assertThat(persister().getJdCoreVersion()).isNotBlank();
     }

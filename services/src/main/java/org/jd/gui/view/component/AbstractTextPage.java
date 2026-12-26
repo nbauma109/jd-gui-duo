@@ -167,11 +167,15 @@ public class AbstractTextPage extends JPanel implements LineNumberNavigable, Con
         gutter.setFoldIndicatorStyle(FoldIndicatorStyle.CLASSIC);
         gutter.setFoldIndicatorForeground(gutter.getBorderColor());
 
-        errorStrip = new ErrorStrip(textArea);
+        errorStrip = newErrorStrip();
         errorStrip.setShowMarkAll(selectedWordHighlightEnabled);
 
         add(scrollPane, BorderLayout.CENTER);
         add(errorStrip, BorderLayout.LINE_END);
+    }
+
+    protected ErrorStrip newErrorStrip() {
+        return new ErrorStrip(textArea);
     }
 
     protected RSyntaxTextArea newSyntaxTextArea(API api) {

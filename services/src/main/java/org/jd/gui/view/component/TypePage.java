@@ -574,9 +574,7 @@ public abstract class TypePage extends CustomLineNumbersPage
                         String lineNumberText = commentMatcher.group(1);
                         int originalLineNumber = Integer.parseInt(lineNumberText);
                         int textAreaLineNumber = startLineNumber;
-                        if (originalLineNumber != textAreaLineNumber) {
-                            setLineNumber(textAreaLineNumber, originalLineNumber);
-                        }
+                        setLineNumber(textAreaLineNumber, originalLineNumber);
                     }
                 }
             }
