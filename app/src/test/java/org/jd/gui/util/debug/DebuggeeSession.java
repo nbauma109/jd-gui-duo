@@ -90,7 +90,14 @@ final class DebuggeeSession implements AutoCloseable {
         String classes = Paths.get(EvalTarget.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
         arguments.get("options").setValue("-cp \"" + classes + "\"");
         VirtualMachine vm = connector.launch(arguments);
-        vm.resume();
+        // The JVM starts suspended, with its VMStartEvent queued. Release it by resuming that event set, and not with
+        // vm.resume(): the set would stay queued, and resuming it later would release a thread stopped since then.
+        EventSet launched = vm.eventQueue().remove(60_000);
+        if (launched == null) {
+            vm.exit(1);
+            throw new IllegalStateException("The debuggee never started");
+        }
+        launched.resume();
 
         // The program prepares its locals, then loops over breakHere(). Method calls can only be made on a thread
         // that an event stopped (not on one that vm.suspend() stopped), so stop it on the entry of breakHere().
