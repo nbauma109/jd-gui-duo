@@ -19,7 +19,7 @@ import com.heliosdecompiler.transformerapi.decompilers.procyon.MapDecompilerSett
 import com.heliosdecompiler.transformerapi.decompilers.vineflower.VineflowerSettings;
 import jd.core.DecompilationResult;
 import org.jd.core.v1.parser.ParseException;
-import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeWriter;
+import org.jd.core.v1.util.MethodPatcher;
 import org.jd.core.v1.util.ParserRealigner;
 
 import java.io.IOException;
@@ -50,13 +50,22 @@ public final class DisplayDecompilation {
             String engineName, boolean realignmentLineNumbers) throws IOException, IllegalAccessException, InvocationTargetException, ParseException {
         boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
         Map<String, String> decompilePreferences = parserRealignmentRequired ? withLineNumberSettings(preferences, engineName) : preferences;
-        DecompilationResult result = StandardTransformers.decompile(apiLoader, entryInternalName, decompilePreferences, engineName);
+        DecompilationResult result = decompile(apiLoader, entryInternalName, decompilePreferences, engineName);
 
-        if (parserRealignmentRequired && !result.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
+        if (parserRealignmentRequired && !result.getDecompiledOutput().contains(MethodPatcher.DECOMPILATION_FAILED_AT_LINE)) {
             result.setDecompiledOutput(new ParserRealigner().realign(result.getDecompiledOutput()));
         }
 
         return result;
+    }
+
+    /** Decompiles, filling in the methods which the engine failed on, unless "Method Patching" is switched off. */
+    public static DecompilationResult decompile(Loader apiLoader, String entryInternalName, Map<String, String> preferences,
+            String engineName) throws IOException, IllegalAccessException, InvocationTargetException {
+        if (Boolean.parseBoolean(preferences.getOrDefault(GuiPreferences.PATCH_METHODS, Boolean.TRUE.toString()))) {
+            return StandardTransformers.decompileAndPatch(apiLoader, entryInternalName, preferences, engineName);
+        }
+        return StandardTransformers.decompile(apiLoader, entryInternalName, preferences, engineName);
     }
 
     private static Map<String, String> withLineNumberSettings(Map<String, String> preferences, String engineName) {
