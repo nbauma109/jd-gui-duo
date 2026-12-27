@@ -128,6 +128,18 @@ class GenericContainerTest {
     }
 
     @Test
+    void theEntriesOfAFileThatIsNotAnArchiveAreMeasuredByTheirLength() throws IOException {
+        Path folder = Files.createDirectory(directory.resolve("content"));
+        Files.writeString(folder.resolve("notes.txt"), "some notes");
+        Path file = Files.writeString(directory.resolve("broken.zip"), "not an archive");
+        try (GenericContainer container = new GenericContainer(api(false), new Archive(file.toString(), file.toUri()), folder)) {
+            Container.Entry notes = child(container.getRoot(), "notes.txt");
+
+            assertThat(notes.compressedLength()).isEqualTo(10);
+        }
+    }
+
+    @Test
     void anEntryThatIsGoneHasNothingToRead() throws IOException {
         Path folder = Files.createDirectory(directory.resolve("folder"));
         Path file = Files.writeString(folder.resolve("gone.txt"), "x");
