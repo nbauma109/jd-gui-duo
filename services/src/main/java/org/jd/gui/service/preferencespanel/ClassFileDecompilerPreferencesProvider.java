@@ -36,7 +36,9 @@ import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompile
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V0;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_PROCYON;
+import static jd.core.preferences.Preferences.REALIGN_LINE_NUMBERS;
 import static org.jd.gui.util.decompiler.GuiPreferences.DECOMPILE_ENGINE;
+import static org.jd.gui.util.decompiler.GuiPreferences.PATCH_METHODS;
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_SPOTBUGS;
 
 public class ClassFileDecompilerPreferencesProvider extends JPanel implements PreferencesPanel {
@@ -46,6 +48,9 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     protected JComboBox<String> decompileEngine;
     protected JButton configureDecompiler;
     protected JCheckBox showSpotBugs = new JCheckBox("Show SpotBugs warnings");
+    // These two apply on top of the engine, whichever it is: they are not options of one of them.
+    protected JCheckBox realignLineNumbers = new JCheckBox("Line Number Realignment");
+    protected JCheckBox patchMethods = new JCheckBox("Method Patching");
 
     private static final String[] DECOMPILERS = { ENGINE_JD_CORE_V1, ENGINE_JD_CORE_V0, ENGINE_CFR, ENGINE_PROCYON, ENGINE_FERNFLOWER, ENGINE_VINEFLOWER, ENGINE_JADX };
 
@@ -60,6 +65,12 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
 
         add(decompileEngine);
         add(configureDecompiler);
+        realignLineNumbers.setToolTipText("<html>Lays the source out so that each statement is on the line it had when the class was compiled,<br>"
+                + "so that line numbers match stack traces and breakpoints.<br>Needs the line numbers of the class file.</html>");
+        add(realignLineNumbers);
+        patchMethods.setToolTipText("<html>When one version of JD-Core fails to decompile a method, takes it from the other version<br>"
+                + "and marks it with a \"Patched from\" comment.<br>Only applies to the JD-Core engines.</html>");
+        add(patchMethods);
         showSpotBugs.setToolTipText("Requires bytecode/source mapping in CFR, Fernflower and Vineflower, and debug info in JADX.");
         add(showSpotBugs);
 
@@ -72,9 +83,17 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
         decompilerPreferencesProviders.put(ENGINE_VINEFLOWER, new VineflowerDecompilerPreferencesProvider());
         decompilerPreferencesProviders.put(ENGINE_JADX, new JadxDecompilerPreferencesProvider());
 
-        decompileEngine.addActionListener(e -> jdCoreDecompilerPreferencesProvider.toggleOldOptions());
+        decompileEngine.addActionListener(e -> {
+            jdCoreDecompilerPreferencesProvider.toggleOldOptions();
+            togglePatchMethods();
+        });
         showSpotBugs.addActionListener(e -> synchronizeRequiredOptions());
    }
+
+    private void togglePatchMethods() {
+        Object engine = decompileEngine.getSelectedItem();
+        patchMethods.setEnabled(ENGINE_JD_CORE_V1.equals(engine) || ENGINE_JD_CORE_V0.equals(engine));
+    }
 
     private void synchronizeRequiredOptions() {
         Map<String, String> required = SpotBugsPreferences.requiredOptions(showSpotBugs.isSelected());
@@ -131,6 +150,9 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     public void loadPreferences(Map<String, String> preferences) {
         decompileEngine.setSelectedItem(preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1));
         showSpotBugs.setSelected(Boolean.parseBoolean(preferences.get(SHOW_SPOTBUGS)));
+        realignLineNumbers.setSelected(Boolean.parseBoolean(preferences.get(REALIGN_LINE_NUMBERS)));
+        patchMethods.setSelected(Boolean.parseBoolean(preferences.getOrDefault(PATCH_METHODS, Boolean.TRUE.toString())));
+        togglePatchMethods();
         // Release previously locked controls before loading a different configuration.
         synchronizeRequiredOptions();
         for (PreferencesPanel preferencesPanel : decompilerPreferencesProviders.values()) {
@@ -142,6 +164,8 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     public void savePreferences(Map<String, String> preferences) {
         preferences.put(DECOMPILE_ENGINE, decompileEngine.getSelectedItem().toString());
         preferences.put(SHOW_SPOTBUGS, Boolean.toString(showSpotBugs.isSelected()));
+        preferences.put(REALIGN_LINE_NUMBERS, Boolean.toString(realignLineNumbers.isSelected()));
+        preferences.put(PATCH_METHODS, Boolean.toString(patchMethods.isSelected()));
         synchronizeRequiredOptions();
         for (PreferencesPanel preferencesPanel : decompilerPreferencesProviders.values()) {
             preferencesPanel.savePreferences(preferences);
@@ -165,6 +189,8 @@ public class ClassFileDecompilerPreferencesProvider extends JPanel implements Pr
     public void restoreDefaults() {
         decompileEngine.setSelectedItem(ENGINE_JD_CORE_V1);
         showSpotBugs.setSelected(false);
+        realignLineNumbers.setSelected(false);
+        patchMethods.setSelected(true);
         synchronizeRequiredOptions();
     }
 

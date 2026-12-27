@@ -10,7 +10,6 @@ package org.jd.gui.util.decompiler;
 
 public final class GuiPreferences {
 
-    public static final String MAXIMUM_DEPTH_KEY                 = "DirectoryIndexerPreferences.maximumDepth";
     public static final String FONT_SIZE_KEY                     = "ViewerPreferences.fontSize";
     public static final String FONT_FAMILY_KEY                   = "ViewerPreferences.fontFamily";
     public static final String TREE_NODE_FONT_SIZE_KEY           = "ViewerPreferences.treeNodeFontSize";
@@ -38,6 +37,7 @@ public final class GuiPreferences {
     public static final String DEFAULT_DIFF_CHANGED_DARK_COLOR   = "0x284664";
     public static final String ERROR_BACKGROUND_COLOR            = "JdGuiPreferences.errorBackgroundColor";
     public static final String DECOMPILE_ENGINE                  = "ClassFileDecompilerPreferences.decompileEngine";
+    public static final String PATCH_METHODS                     = "ClassFileDecompilerPreferences.patchMethods";
     public static final String SHOW_SPOTBUGS = "ClassFileDecompilerPreferences.showSpotBugs";
     public static final String SHOW_COMPILER_ERRORS              = "ClassFileDecompilerPreferences.showCompilerErrors";
     public static final String SHOW_COMPILER_WARNINGS            = "ClassFileDecompilerPreferences.showCompilerWarnings";

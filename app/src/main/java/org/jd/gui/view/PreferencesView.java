@@ -18,7 +18,9 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -167,26 +169,36 @@ public class PreferencesView implements PreferencesPanel.PreferencesPanelChangeL
             rootPane.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "PreferencesDescription.cancel");
             rootPane.getActionMap().put("PreferencesDescription.cancel", preferencesCancelActionListener);
 
-            // Size of the screen
-            Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-            // Height of the task bar
-            Insets scnMax = Toolkit.getDefaultToolkit().getScreenInsets(preferencesDialog.getGraphicsConfiguration());
-            // screen height in pixels without taskbar
-            int taskBarHeight = scnMax.bottom + scnMax.top;
-            int maxHeight = screenSize.height - taskBarHeight;
-            int preferredHeight = preferencesPanels.getPreferredSize().height + 2;
-            int preferredWidth = preferencesPanels.getPreferredSize().width + 2;
-
-            if (preferredHeight > maxHeight) {
-                preferredHeight = maxHeight;
-            }
-
-            preferencesScrollPane.setPreferredSize(new Dimension(preferredWidth, preferredHeight));
+            preferencesScrollPane.setPreferredSize(new Dimension(preferencesPanels.getPreferredSize().width + 2,
+                    preferencesPanels.getPreferredSize().height + 2));
 
             // Prepare to display
             preferencesDialog.pack();
             preferencesDialog.setLocationRelativeTo(mainFrame);
+
+            // Keep the whole dialog, buttons included, on the screen and clear of the task bar
+            GraphicsConfiguration graphics = preferencesDialog.getGraphicsConfiguration();
+            Rectangle usable = graphics.getBounds();
+            Insets taskBar = Toolkit.getDefaultToolkit().getScreenInsets(graphics);
+            usable.x += taskBar.left;
+            usable.y += taskBar.top;
+            usable.width -= taskBar.left + taskBar.right;
+            usable.height -= taskBar.top + taskBar.bottom;
+            preferencesDialog.setBounds(fitted(preferencesDialog.getBounds(), usable,
+                    preferencesScrollPane.getVerticalScrollBar().getPreferredSize().width));
         });
+    }
+
+    /**
+     * The bounds of the dialog, moved and shrunk to lie within the usable area of the screen. A dialog which has to be
+     * made shorter is made wider by the width of the scroll bar that it then shows.
+     */
+    static Rectangle fitted(Rectangle dialog, Rectangle usable, int scrollBarWidth) {
+        int height = Math.min(dialog.height, usable.height);
+        int width = Math.min(height < dialog.height ? dialog.width + scrollBarWidth : dialog.width, usable.width);
+        int x = Math.clamp(dialog.x, usable.x, usable.x + usable.width - width);
+        int y = Math.clamp(dialog.y, usable.y, usable.y + usable.height - height);
+        return new Rectangle(x, y, width, height);
     }
 
     public void show(Runnable okCallback) {

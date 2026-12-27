@@ -23,6 +23,8 @@ import org.jd.util.CFGViewer;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 
 import javax.swing.Action;
 import javax.swing.ImageIcon;
@@ -43,8 +45,16 @@ public class ShowControlFlowGraphContextualActionsFactory implements ContextualA
             actions.add(new ShowControlFlowGraphAction(api, entry, fragment, null, MODE_GOTO_ONLY));
             actions.add(new ShowControlFlowGraphAction(api, entry, fragment, null, MODE_GOTO_AND_LOOP));
             actions.add(new ShowControlFlowGraphAction(api, entry, fragment, null, MODE_PRE_REDUCE));
+            // Variants of a reducer share its label: number them to tell the menu items apart
+            Map<Object, Integer> occurrences = new HashMap<>();
             for (ControlFlowGraphReducer controlFlowGraphReducer : ControlFlowGraphReducer.getPreferredReducers()) {
-                actions.add(new ShowControlFlowGraphAction(api, entry, fragment, controlFlowGraphReducer, MODE_GOTO_AND_LOOP));
+                Action action = new ShowControlFlowGraphAction(api, entry, fragment, controlFlowGraphReducer, MODE_GOTO_AND_LOOP);
+                Object name = action.getValue(Action.NAME);
+                int occurrence = occurrences.merge(name, 1, Integer::sum);
+                if (occurrence > 1) {
+                    action.putValue(Action.NAME, name + " #" + occurrence);
+                }
+                actions.add(action);
             }
         }
         return actions;

@@ -24,20 +24,14 @@ public class DirectoryIndexerProvider extends AbstractIndexerProvider {
 
     @Override
     public void index(API api, Container.Entry entry, Indexes indexes, DoubleSupplier getProgressFunction, DoubleConsumer setProgressFunction, BooleanSupplier isCancelledFunction) {
-        index(api, entry, indexes, getProgressFunction, setProgressFunction, isCancelledFunction, maximumDepth(api));
-    }
+        for (Container.Entry e : entry.getChildren().values()) {
+            if (e.isDirectory()) {
+                index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction);
+            } else {
+                Indexer indexer = api.getIndexer(e);
 
-    public void index(API api, Container.Entry entry, Indexes indexes, DoubleSupplier getProgressFunction, DoubleConsumer setProgressFunction, BooleanSupplier isCancelledFunction, int depth) {
-        if (depth-- > 0) {
-            for (Container.Entry e : entry.getChildren().values()) {
-                if (e.isDirectory()) {
-                    index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction, depth);
-                } else {
-                    Indexer indexer = api.getIndexer(e);
-
-                    if (indexer != null) {
-                        indexer.index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction);
-                    }
+                if (indexer != null) {
+                    indexer.index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction);
                 }
             }
         }

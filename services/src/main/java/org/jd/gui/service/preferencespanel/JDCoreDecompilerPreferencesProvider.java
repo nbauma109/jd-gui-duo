@@ -13,7 +13,6 @@ import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompile
 import static jd.core.preferences.Preferences.DISPLAY_DEFAULT_CONSTRUCTOR;
 import static jd.core.preferences.Preferences.ESCAPE_UNICODE_CHARACTERS;
 import static jd.core.preferences.Preferences.OMIT_THIS_PREFIX;
-import static jd.core.preferences.Preferences.REALIGN_LINE_NUMBERS;
 import static jd.core.preferences.Preferences.WRITE_LINE_NUMBERS;
 import static jd.core.preferences.Preferences.WRITE_METADATA;
 
@@ -23,7 +22,6 @@ public class JDCoreDecompilerPreferencesProvider extends JPanel implements Decom
     protected JCheckBox writeLineNumbersCheckBox;
     protected JCheckBox writeMetadataCheckBox;
     protected JCheckBox escapeUnicodeCharactersCheckBox;
-    protected JCheckBox realignLineNumbersCheckBox;
     protected JCheckBox omitThisPrefixCheckBox;
     protected JCheckBox displayDefaultConstructorCheckBox;
     protected JComboBox<String> decompileEngine;
@@ -37,14 +35,12 @@ public class JDCoreDecompilerPreferencesProvider extends JPanel implements Decom
         writeLineNumbersCheckBox = new JCheckBox("Write original line numbers");
         writeMetadataCheckBox = new JCheckBox("Write metadata");
         escapeUnicodeCharactersCheckBox = new JCheckBox("Escape unicode characters");
-        realignLineNumbersCheckBox = new JCheckBox("Realign line numbers");
         omitThisPrefixCheckBox = new JCheckBox("Omit the prefix 'this' if possible");
         displayDefaultConstructorCheckBox = new JCheckBox("Display default constructor");
 
         add(writeLineNumbersCheckBox);
         add(writeMetadataCheckBox);
         add(escapeUnicodeCharactersCheckBox);
-        add(realignLineNumbersCheckBox);
         add(omitThisPrefixCheckBox);
         add(displayDefaultConstructorCheckBox);
     }
@@ -54,7 +50,6 @@ public class JDCoreDecompilerPreferencesProvider extends JPanel implements Decom
         writeLineNumbersCheckBox.setSelected(true);
         writeMetadataCheckBox.setSelected(true);
         escapeUnicodeCharactersCheckBox.setSelected(false);
-        realignLineNumbersCheckBox.setSelected(false);
         omitThisPrefixCheckBox.setSelected(false);
         displayDefaultConstructorCheckBox.setSelected(false);
     }
@@ -64,7 +59,6 @@ public class JDCoreDecompilerPreferencesProvider extends JPanel implements Decom
         writeLineNumbersCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(WRITE_LINE_NUMBERS, Boolean.TRUE.toString())));
         writeMetadataCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(WRITE_METADATA, Boolean.TRUE.toString())));
         escapeUnicodeCharactersCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(ESCAPE_UNICODE_CHARACTERS, Boolean.FALSE.toString())));
-        realignLineNumbersCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(REALIGN_LINE_NUMBERS, Boolean.FALSE.toString())));
         omitThisPrefixCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(OMIT_THIS_PREFIX, Boolean.FALSE.toString())));
         displayDefaultConstructorCheckBox.setSelected(Boolean.parseBoolean(preferences.getOrDefault(DISPLAY_DEFAULT_CONSTRUCTOR, Boolean.FALSE.toString())));
         toggleOldOptions();
@@ -75,7 +69,6 @@ public class JDCoreDecompilerPreferencesProvider extends JPanel implements Decom
         preferences.put(WRITE_LINE_NUMBERS, Boolean.toString(writeLineNumbersCheckBox.isSelected()));
         preferences.put(WRITE_METADATA, Boolean.toString(writeMetadataCheckBox.isSelected()));
         preferences.put(ESCAPE_UNICODE_CHARACTERS, Boolean.toString(escapeUnicodeCharactersCheckBox.isSelected()));
-        preferences.put(REALIGN_LINE_NUMBERS, Boolean.toString(realignLineNumbersCheckBox.isSelected()));
         preferences.put(OMIT_THIS_PREFIX, Boolean.toString(omitThisPrefixCheckBox.isSelected()));
         preferences.put(DISPLAY_DEFAULT_CONSTRUCTOR, Boolean.toString(displayDefaultConstructorCheckBox.isSelected()));
     }

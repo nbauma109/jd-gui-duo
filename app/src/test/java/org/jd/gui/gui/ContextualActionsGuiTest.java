@@ -72,7 +72,8 @@ class ContextualActionsGuiTest extends GuiTestBase {
         assertThat(ofType).containsExactly("Copy Internal Name", "Copy Qualified Name");
         assertThat(ofField).containsExactly("Copy Internal Name", "Copy Qualified Name");
         assertThat(ofMethod).startsWith("Copy Internal Name", "Copy Qualified Name", "Show Byte Code")
-                .hasSize(11)
+                .hasSize(22)
+                .doesNotHaveDuplicates()
                 .anyMatch(label -> label.startsWith("Show Initial Control Flow Graph (Goto, Loop, Pre-Reduce)"))
                 .anyMatch(label -> label.contains("Minimum-Depth Control Flow Graph (with pre-reduce)"));
     }
