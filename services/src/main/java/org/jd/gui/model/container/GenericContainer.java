@@ -58,7 +58,7 @@ public class GenericContainer implements Container, Closeable {
     private static ZipFile makeZipFile(Container.Entry parentEntry) {
         try {
             File file = new File(parentEntry.getPath());
-            if (file.exists()) {
+            if (file.isFile()) {
                 return new ZipFile(file);
             }
         } catch (IOException e) {

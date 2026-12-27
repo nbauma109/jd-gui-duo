@@ -33,6 +33,10 @@
         <artifactId>maven-assembly-plugin</artifactId>
         <configuration>
           <appendAssemblyId>false</appendAssemblyId>
+          <!-- Assembly configures the Plexus archiver separately from the manifest. -->
+          <archiverConfig>
+            <compress>false</compress>
+          </archiverConfig>
           <archive>
             <manifest>
               <addClasspath>true</addClasspath>
