@@ -19,7 +19,6 @@ import com.heliosdecompiler.transformerapi.decompilers.procyon.MapDecompilerSett
 import com.heliosdecompiler.transformerapi.decompilers.vineflower.VineflowerSettings;
 import jd.core.DecompilationResult;
 import org.jd.core.v1.parser.ParseException;
-import org.jd.core.v1.util.MethodPatcher;
 import org.jd.core.v1.util.ParserRealigner;
 
 import java.io.IOException;
@@ -52,7 +51,7 @@ public final class DisplayDecompilation {
         Map<String, String> decompilePreferences = parserRealignmentRequired ? withLineNumberSettings(preferences, engineName) : preferences;
         DecompilationResult result = decompile(apiLoader, entryInternalName, decompilePreferences, engineName);
 
-        if (parserRealignmentRequired && !result.getDecompiledOutput().contains(MethodPatcher.DECOMPILATION_FAILED_AT_LINE)) {
+        if (parserRealignmentRequired) {
             result.setDecompiledOutput(new ParserRealigner().realign(result.getDecompiledOutput()));
         }
 
