@@ -61,6 +61,17 @@ jobs:
         DISPLAY=:99 nohup openbox > /tmp/openbox.log 2>&1 &
         sleep 2
 
+    # Some runners open Edge in the middle of a run: its full-screen welcome window covers the application,
+    # so the clicks of the Robot no longer reach it.
+    - name: Keep the Edge welcome window off the screen (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+        New-Item -Path $policy -Force | Out-Null
+        New-ItemProperty -Path $policy -Name HideFirstRunExperience -PropertyType DWord -Value 1 -Force | Out-Null
+        Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+
     - name: Check that a real desktop is available
       shell: bash
       run: |
