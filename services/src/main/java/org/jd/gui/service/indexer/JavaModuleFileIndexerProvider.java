@@ -31,26 +31,23 @@ public class JavaModuleFileIndexerProvider extends AbstractIndexerProvider {
         Container.Entry e = entry.getChildren().get(classesDir);
         if (e != null) {
             // Index module-info, packages and CLASS files
-            index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction, maximumDepth(api));
+            indexFolder(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction);
         }
     }
 
     @SuppressWarnings({ "rawtypes", "unchecked" })
-    protected static void index(API api, Container.Entry entry, Indexes indexes, DoubleSupplier getProgressFunction, DoubleConsumer setProgressFunction, BooleanSupplier isCancelledFunction, int depth) {
+    protected static void indexFolder(API api, Container.Entry entry, Indexes indexes, DoubleSupplier getProgressFunction, DoubleConsumer setProgressFunction, BooleanSupplier isCancelledFunction) {
         Map<String, Collection> packageDeclarationIndex = indexes.getIndex("packageDeclarations");
 
         for (Container.Entry e : entry.getChildren().values()) {
             if (e.isDirectory()) {
-                if (depth <= 0) {
-                    continue;
-                }
                 String path = e.getPath();
 
                 if (!path.startsWith("classes/META-INF")) {
                     packageDeclarationIndex.get(path.substring(8)).add(e); // 8 = "classes/".length()
                 }
 
-                index(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction, depth - 1);
+                indexFolder(api, e, indexes, getProgressFunction, setProgressFunction, isCancelledFunction);
             } else {
                 Indexer indexer = api.getIndexer(e);
 
