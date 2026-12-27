@@ -82,34 +82,50 @@ jobs:
         if-no-files-found: ignore
 
   macos:
-    name: macOS application bundle
+    name: macOS application bundle (${{ matrix.arch }})
     needs: build
-    # The bundled runtime is x64: use an Intel runner (an Apple-silicon one would need Rosetta)
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: macos-15-intel, distribution: macos }
+          - { arch: arm64, runner: macos-15, distribution: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    continue-on-error: true   # experimental until a run proves the hosted runner lets the app show a window
     steps:
     - uses: actions/checkout@v7
     - uses: actions/download-artifact@v8
       with:
         name: distributions
         path: dist
-    - name: Test the .app bundle
+    - name: Validate the native runtime and bundle
       run: |
-        archive="$(find dist -name '*macos*.tar.xz' | head -1)"
+        archive="$(find dist -name 'jd-gui-duo-${{ matrix.distribution }}-[0-9]*.tar.xz')"
+        fixture="$(find dist -name packaged-smoke.jar | head -1)"
+        packaging/macos/test-packaged.sh "$archive" "$fixture" "$PWD/shots" --validate-only
+    - name: Test the .app bundle
+      continue-on-error: true   # experimental until hosted runners reliably show a window
+      run: |
+        archive="$(find dist -name 'jd-gui-duo-${{ matrix.distribution }}-[0-9]*.tar.xz')"
         fixture="$(find dist -name packaged-smoke.jar | head -1)"
         packaging/macos/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: packaging-shots-macos
+        name: packaging-shots-macos-${{ matrix.arch }}
         path: shots/
         if-no-files-found: ignore
 
   linux:
-    name: Linux archive
+    name: Linux archive (${{ matrix.arch }})
     needs: build
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest, distribution: linux }
+          - { arch: arm64, runner: ubuntu-24.04-arm, distribution: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
     - uses: actions/checkout@v7
@@ -128,12 +144,12 @@ jobs:
         sleep 2
     - name: Test the Linux archive
       run: |
-        archive="$(find dist -name '*linux*.tar.xz' | head -1)"
+        archive="$(find dist -name 'jd-gui-duo-${{ matrix.distribution }}-[0-9]*.tar.xz')"
         fixture="$(find dist -name packaged-smoke.jar | head -1)"
         packaging/linux/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: packaging-shots-linux
+        name: packaging-shots-linux-${{ matrix.arch }}
         path: shots/
         if-no-files-found: ignore

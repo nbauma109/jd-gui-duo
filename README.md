@@ -61,7 +61,7 @@ The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109
     src="assets/badges/jitpack-download-linux.svg"
     width="200"
     height="56"
-    alt="Download Linux archive">
+    alt="Download Linux x64 archive">
 </a>
 <br>
 <a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-macos.tar.xz?" target="_blank">
@@ -69,8 +69,10 @@ The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109
     src="assets/badges/jitpack-download-macos.svg"
     width="200"
     height="56"
-    alt="Download macOS archive">
+    alt="Download macOS x64 archive">
 </a>
+
+The Linux and macOS buttons above download the x64 builds. Native ARM64 builds (Linux AArch64 and Apple Silicon macOS) are provided from version 2.0.120 in the [GitHub release assets](https://github.com/nbauma109/jd-gui-duo/releases) as `jd-gui-duo-linux-arm64-<version>.tar.xz` and `jd-gui-duo-macos-arm64-<version>.tar.xz`. The JitPack classifiers are `linux-arm64` and `macos-arm64`.
 
 Windows users can also install with WinGet:
 

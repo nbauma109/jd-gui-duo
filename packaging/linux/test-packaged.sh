@@ -21,7 +21,16 @@ for required in jd-gui-duo.sh jre/bin/java lib install-desktop-integration.sh jd
   [ -e "$root/$required" ] || { echo "Missing $required in the package"; exit 1; }
 done
 [ -x "$root/jd-gui-duo.sh" ] || { echo "jd-gui-duo.sh is not executable"; exit 1; }
-"$root/jre/bin/java" -version
+# Checking the Java runtime's architecture also rules out accidental emulation.
+case "$(uname -m)" in
+  x86_64) expected_arch=amd64 ;;
+  aarch64) expected_arch=aarch64 ;;
+  *) echo "Unsupported runner architecture"; exit 1 ;;
+esac
+runtime_settings="$("$root/jre/bin/java" -XshowSettings:properties -version 2>&1)"
+printf '%s\n' "$runtime_settings"
+printf '%s\n' "$runtime_settings" | grep -Eq "^[[:space:]]*os\.arch = ${expected_arch}$" \
+  || { echo "The bundled runtime does not match the runner architecture"; exit 1; }
 
 export JAVA_TOOL_OPTIONS="$("$(dirname "$0")/../test/isolated-config.sh" "$work/config")"
 title="packaged-smoke.jar - Java Decompiler"
