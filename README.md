@@ -185,7 +185,7 @@ The graph opens in a window of boxes which you can drag with the mouse; the arro
 
 ## Method patching
 
-Sometimes JD-Core v1 fails to decompile a method. In this case, method will be patched from JD-Core v0 if possible and the comment 'Patched from JD-Core v0' will appear :
+Sometimes one version of JD-Core fails to decompile a method. With **Method Patching** (below the engine list in the preferences, on by default), the method is taken from the other version if possible and a 'Patched from' comment appears :
 
 ![image](https://javadecompiler.org/jd-gui-duo/method-patching.png)
 
@@ -284,10 +284,10 @@ You can also choose a compatible Source and Compliance.
 
 ![image](https://javadecompiler.org/jd-gui-duo/eclipse-preferences-panel.png)
 
-## Realign line numbers
+## Line number realignment
 
 This is a known option from the original JD-GUI that enables to align code for debugging if the debugging information is present in the class files.
-As of now, this is only supported by JD-Core v0 and v1.
+Switch it on with **Line Number Realignment**, below the engine list in the preferences. JD-Core v0 and v1 do it themselves; the output of the other engines is realigned by parsing it.
 If the code is misaligned, the numbers will appear in red.
 
 ![image](https://javadecompiler.org/jd-gui-duo/realign.png)

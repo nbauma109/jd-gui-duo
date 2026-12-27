@@ -166,7 +166,12 @@ class SpotBugsLineMappingTest {
         Loader loader = new Loader(SpotBugsLineMappingTest::isClass, n -> isClass(n) ? stripped : null);
         Map<String, String> preferences = new HashMap<>(Map.of(GuiPreferences.SHOW_SPOTBUGS, "true"));
         SpotBugsPreferences.synchronize(preferences);
+        preferences.put(GuiPreferences.PATCH_METHODS, "false");
+        var unpatched = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, false);
+        preferences.remove(GuiPreferences.PATCH_METHODS);
         var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, false);
+        // nothing to patch here, whether "Method Patching" is on or off
+        assertEquals(unpatched.getDecompiledOutput(), result.getDecompiledOutput());
         assertTrue(SpotBugsLineMapping.recordedLines(result).isEmpty());
     }
 

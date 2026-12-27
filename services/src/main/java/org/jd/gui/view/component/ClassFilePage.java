@@ -11,12 +11,11 @@ package org.jd.gui.view.component;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.ErrorStrip;
 import org.fife.ui.rtextarea.DocumentRange;
-import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeWriter;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
 import org.jd.gui.api.API;
 import org.jd.gui.api.feature.BreakpointCapablePage;
 import org.jd.gui.api.model.Container;
-import org.jd.gui.util.MethodPatcher;
+import org.jd.gui.util.decompiler.DisplayDecompilation;
 import org.jd.gui.util.decompiler.ContainerLoader;
 import org.jd.gui.util.decompiler.GuiPreferences;
 import org.jd.gui.util.loader.LoaderUtils;
@@ -33,7 +32,6 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
-import com.heliosdecompiler.transformerapi.StandardTransformers;
 import com.heliosdecompiler.transformerapi.common.Loader;
 
 import java.awt.Color;
@@ -56,7 +54,6 @@ import javax.swing.text.DefaultCaret;
 
 import org.eclipse.jdt.core.JavaCore;
 
-import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V0;
 import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
 import static org.jd.gui.util.decompiler.DisplayDecompilation.decompileForDisplay;
 import static org.jd.gui.util.decompiler.DisplayDecompilation.isParserRealignmentRequired;
@@ -71,6 +68,7 @@ import static org.jd.gui.util.decompiler.GuiPreferences.ERROR_BACKGROUND_COLOR;
 import static org.jd.gui.util.decompiler.GuiPreferences.ADVANCED_CLASS_LOOKUP;
 import static org.jd.gui.util.decompiler.GuiPreferences.INCLUDE_RUNNING_VM_BOOT_CLASSPATH;
 import static org.jd.gui.util.decompiler.GuiPreferences.JRE_SYSTEM_LIBRARY_PATH;
+import static org.jd.gui.util.decompiler.GuiPreferences.PATCH_METHODS;
 import static org.jd.gui.util.decompiler.GuiPreferences.REMOVE_UNNECESSARY_CASTS;
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_COMPILER_ERRORS;
 import static org.jd.gui.util.decompiler.GuiPreferences.SHOW_COMPILER_INFO;
@@ -96,6 +94,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         DISPLAY_DEFAULT_CONSTRUCTOR,
         ADVANCED_CLASS_LOOKUP,
         "StretchLines",
+        PATCH_METHODS,
         SpotBugsPreferences.CFR_TRACK_BYTECODE,
         SpotBugsPreferences.FERNFLOWER_SOURCE_MAPPING,
         SpotBugsPreferences.VINEFLOWER_SOURCE_MAPPING,
@@ -243,60 +242,46 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
             Loader apiLoader = LoaderUtils.createLoader(preferences, loader, entry);
             boolean parserRealignmentRequired = isParserRealignmentRequired(engineName, realignmentLineNumbers);
             DecompilationResult decompilationResult = decompileForDisplay(apiLoader, entryInternalName, preferences, engineName, realignmentLineNumbers);
-            if (decompilationResult.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
+            /*
+             * Use the hyperlinks of the decompiler as preferred way providing links as it often provides more of them
+             */
+            listener.getStrings().addAll(decompilationResult.getStrings());
+            listener.getTypeDeclarations().putAll(decompilationResult.getTypeDeclarations());
+            listener.getDeclarations().putAll(decompilationResult.getDeclarations());
+            listener.getReferences().addAll(decompilationResult.getReferences());
+            hyperlinks.putAll(decompilationResult.getHyperlinks());
+            if (!parserRealignmentRequired && decompilationResult.getMaxLineNumber() != 0) {
+                setMaxLineNumber(decompilationResult.getMaxLineNumber());
+            }
+            if (!parserRealignmentRequired) {
+                for (Map.Entry<Integer, Integer> entry : decompilationResult.getLineNumbers().entrySet()) {
+                    Integer textAreaLineNumber = entry.getKey();
+                    Integer sourceLineNumber = entry.getValue();
+                    setLineNumber(textAreaLineNumber, sourceLineNumber);
+                }
+            }
+            // Transformer API 5.0.4 still returns a synthetic identity map when metadata is absent.
+            spotBugsLineNumbers.clear();
+            if (!parserRealignmentRequired && !removeUnnecessaryCasts) {
+                spotBugsLineNumbers.putAll(SpotBugsLineMapping.recordedLines(decompilationResult));
+            }
+            if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
                 /*
-                 * Sometimes JD-Core v0 decompiles with success where JD-Core v1 fails.
-                 * In this case, patch JD-Core v0 method into JD-Core v1 method.
-                 * It will appear with comment 'Patched from JD-Core V0'
+                 * if hyperlinks are empty, it means the links are not supported by the decompiler, so the JAVA parser is called to
+                 * enable the links. Same thing in case 'Remove casts' options is activated, as it ruins the hyperlinks.
+                 * Avoid shifting positions for all of them by re-parsing the source code.
                  */
-                DecompilationResult sourceCodeV0 = decompileForDisplay(apiLoader, entryInternalName, preferences, ENGINE_JD_CORE_V0, realignmentLineNumbers);
-                String patchedCode = MethodPatcher.patchCode(api, decompilationResult.getDecompiledOutput(), sourceCodeV0.getDecompiledOutput(), entry);
                 if (removeUnnecessaryCasts) {
-                    patchedCode = new RemoveUnnecessaryCasts(api, entry).process(patchedCode);
+                    spotBugsLineNumbers.clear();
+                    decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
                 }
-                parseAndSetText(patchedCode);
+                parseAndSetText(decompilationResult.getDecompiledOutput());
+                if (parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    spotBugsLineNumbers.clear();
+                    spotBugsLineNumbers.putAll(SpotBugsLineMapping.realignedLines(decompilationResult.getDecompiledOutput()));
+                }
             } else {
-                /*
-                 * Use the hyperlinks of the decompiler as preferred way providing links as it often provides more of them
-                 */
-                listener.getStrings().addAll(decompilationResult.getStrings());
-                listener.getTypeDeclarations().putAll(decompilationResult.getTypeDeclarations());
-                listener.getDeclarations().putAll(decompilationResult.getDeclarations());
-                listener.getReferences().addAll(decompilationResult.getReferences());
-                hyperlinks.putAll(decompilationResult.getHyperlinks());
-                if (!parserRealignmentRequired && decompilationResult.getMaxLineNumber() != 0) {
-                    setMaxLineNumber(decompilationResult.getMaxLineNumber());
-                }
-                if (!parserRealignmentRequired) {
-                    for (Map.Entry<Integer, Integer> entry : decompilationResult.getLineNumbers().entrySet()) {
-                        Integer textAreaLineNumber = entry.getKey();
-                        Integer sourceLineNumber = entry.getValue();
-                        setLineNumber(textAreaLineNumber, sourceLineNumber);
-                    }
-                }
-                // Transformer API 5.0.4 still returns a synthetic identity map when metadata is absent.
-                spotBugsLineNumbers.clear();
-                if (!parserRealignmentRequired && !removeUnnecessaryCasts) {
-                    spotBugsLineNumbers.putAll(SpotBugsLineMapping.recordedLines(decompilationResult));
-                }
-                if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
-                    /*
-                     * if hyperlinks are empty, it means the links are not supported by the decompiler, so the JAVA parser is called to
-                     * enable the links. Same thing in case 'Remove casts' options is activated, as it ruins the hyperlinks.
-                     * Avoid shifting positions for all of them by re-parsing the source code.
-                     */
-                    if (removeUnnecessaryCasts) {
-                        spotBugsLineNumbers.clear();
-                        decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
-                    }
-                    parseAndSetText(decompilationResult.getDecompiledOutput());
-                    if (parserRealignmentRequired && !removeUnnecessaryCasts) {
-                        spotBugsLineNumbers.clear();
-                        spotBugsLineNumbers.putAll(SpotBugsLineMapping.realignedLines(decompilationResult.getDecompiledOutput()));
-                    }
-                } else {
-                    setText(decompilationResult.getDecompiledOutput());
-                }
+                setText(decompilationResult.getDecompiledOutput());
             }
         } catch (Exception t) {
             assert ExceptionUtil.printStackTrace(t);
@@ -344,11 +329,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
 
             String decompileEngine = preferences.getOrDefault(DECOMPILE_ENGINE, ENGINE_JD_CORE_V1);
             Loader apiLoader = LoaderUtils.createLoader(preferences, loader, entry);
-            decompilationResult = StandardTransformers.decompile(apiLoader, entryInternalName, preferences, decompileEngine);
-            if (decompilationResult.getDecompiledOutput().contains(ByteCodeWriter.DECOMPILATION_FAILED_AT_LINE)) {
-                DecompilationResult sourceCodeV0 = StandardTransformers.decompile(apiLoader, entryInternalName, preferences, ENGINE_JD_CORE_V0);
-                decompilationResult.setDecompiledOutput(MethodPatcher.patchCode(api, decompilationResult.getDecompiledOutput(), sourceCodeV0.getDecompiledOutput(), entry));
-            }
+            decompilationResult = DisplayDecompilation.decompile(apiLoader, entryInternalName, preferences, decompileEngine);
         } catch (Exception t) {
             assert ExceptionUtil.printStackTrace(t);
             decompilationResult.setDecompiledOutput(INTERNAL_ERROR);
