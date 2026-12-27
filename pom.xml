@@ -158,7 +158,7 @@
       <dependency>
         <groupId>org.apache.bcel</groupId>
         <artifactId>bcel</artifactId>
-        <version>6.13.0</version>
+        <version>6.14.1</version>
       </dependency>
       <dependency>
         <groupId>io.github.nbauma109</groupId>
@@ -184,11 +184,6 @@
         <groupId>com.github.freva</groupId>
         <artifactId>ascii-table</artifactId>
         <version>1.13.0</version>
-      </dependency>
-      <dependency>
-        <groupId>net.sourceforge.plantuml</groupId>
-        <artifactId>plantuml-mit-light</artifactId>
-        <version>1.2026.10</version>
       </dependency>
       <dependency>
         <groupId>org.junit.jupiter</groupId>

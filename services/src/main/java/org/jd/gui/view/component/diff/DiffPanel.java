@@ -52,7 +52,8 @@ import org.fife.ui.rtextarea.RTextScrollPane;
  */
 public class DiffPanel extends JPanel {
 
-	private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
+	private static final long serialVersionUID = 1L;
+    private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
 	private static final String COMPARING_PROPERTY = "comparing";
 	private static final Color INSERTED_LIGHT = new Color(229, 242, 229);
 	private static final Color DELETED_LIGHT = new Color(255, 229, 229);
@@ -951,7 +952,10 @@ public class DiffPanel extends JPanel {
 	// Draw over the native divider so it remains draggable under any look and feel.
 	private final class Comparison extends JSplitPane {
 
-		Comparison() {
+		private static final long serialVersionUID = 1L;
+
+
+        Comparison() {
 			super(HORIZONTAL_SPLIT, left, right);
 			setResizeWeight(0.5);
 			setDividerSize(32);
@@ -1047,7 +1051,10 @@ public class DiffPanel extends JPanel {
 	// The right margin maps the entire revised document, including zero-length deletions.
 	private final class Overview extends JComponent {
 
-		Overview() {
+		private static final long serialVersionUID = 1L;
+
+
+        Overview() {
 			setPreferredSize(new Dimension(13, 0));
 			setToolTipText("Jump to a difference");
 			addMouseListener(new MouseAdapter() {
@@ -1125,7 +1132,8 @@ public class DiffPanel extends JPanel {
 
 	private final class Side extends JPanel {
 
-		private final JLabel heading = new JLabel("", SwingConstants.CENTER);
+		private static final long serialVersionUID = 1L;
+        private final JLabel heading = new JLabel("", SwingConstants.CENTER);
 		private final RSyntaxTextArea area = new RSyntaxTextArea();
 		private DiffSearchBar search;
 		private final List<Object> inlineHighlights = new ArrayList<>();

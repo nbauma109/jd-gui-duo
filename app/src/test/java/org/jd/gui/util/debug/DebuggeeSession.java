@@ -90,7 +90,14 @@ final class DebuggeeSession implements AutoCloseable {
         String classes = Paths.get(EvalTarget.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
         arguments.get("options").setValue("-cp \"" + classes + "\"");
         VirtualMachine vm = connector.launch(arguments);
-        vm.resume();
+        // The JVM starts suspended, with its VMStartEvent queued. Release it by resuming that event set, and not with
+        // vm.resume(): the set would stay queued, and resuming it later would release a thread stopped since then.
+        EventSet launched = vm.eventQueue().remove(60_000);
+        if (launched == null) {
+            vm.exit(1);
+            throw new IllegalStateException("The debuggee never started");
+        }
+        launched.resume();
 
         // The program prepares its locals, then loops over breakHere(). Method calls can only be made on a thread
         // that an event stopped (not on one that vm.suspend() stopped), so stop it on the entry of breakHere().
@@ -106,7 +113,9 @@ final class DebuggeeSession implements AutoCloseable {
                 throw new IllegalStateException("The debuggee never reached breakHere()");
             }
             for (Event event : events) {
-                if (event instanceof MethodEntryEvent hit && "breakHere".equals(hit.method().name())) {
+                // the loop also calls breakHere() itself, and may be there first: wait for the call from hold()
+                if (event instanceof MethodEntryEvent hit && "breakHere".equals(hit.method().name())
+                        && "hold".equals(hit.thread().frame(1).location().method().name())) {
                     int main = frameIndexOfMain(hit.thread()); // before the request goes: deleting it may let the thread run
                     // the calls the evaluator makes in the debuggee must not stop it again
                     vm.eventRequestManager().deleteEventRequest(entry);
@@ -117,7 +126,7 @@ final class DebuggeeSession implements AutoCloseable {
         }
     }
 
-    /** The frame of main: the stack is breakHere, then hold or main (the program calls hold first, then breakHere itself). */
+    /** The frame of main: the stack is breakHere, hold, then main. */
     private static int frameIndexOfMain(ThreadReference thread) throws com.sun.jdi.IncompatibleThreadStateException {
         int index = 0;
         for (com.sun.jdi.StackFrame frame : thread.frames()) {

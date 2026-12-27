@@ -10,61 +10,46 @@ package org.jd.util;
 
 import org.apache.bcel.classfile.Method;
 import org.apache.bcel.classfile.Utility;
-import org.jd.core.v1.cfg.ControlFlowGraphPlantUMLWriter;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
-import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
-import org.jd.gui.util.TempFile;
+import org.jd.gui.view.component.cfg.CfgPanel;
 
-import java.awt.Desktop;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 
-import net.sourceforge.plantuml.FileFormat;
-import net.sourceforge.plantuml.FileFormatOption;
-import net.sourceforge.plantuml.SourceStringReader;
+import javax.swing.JFrame;
+import javax.swing.JScrollPane;
+import javax.swing.WindowConstants;
 
 /**
- * A state diagram writer.
- *
- * http://plantuml.com/state.html
- * http://plantuml.com/plantuml
+ * Shows a control flow graph in a window of movable boxes.
  */
 public final class CFGViewer {
+
+    private static final int SCROLL_UNIT = 16;
 
     private CFGViewer() {
     }
 
     public static void showGraph(ControlFlowGraph cfg, String className) {
-        try {
-            File svgFile = writeGraph(cfg, className);
-            if (Desktop.isDesktopSupported()) {
-                Desktop desktop = Desktop.getDesktop();
-                if (desktop.isSupported(Desktop.Action.BROWSE)) {
-                    desktop.browse(svgFile.toURI());
-                }
-            }
-        } catch (IOException e) {
-            assert ExceptionUtil.printStackTrace(e);
-        }
+        JFrame frame = new JFrame(title(cfg, className));
+        frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JScrollPane scrollPane = new JScrollPane(new CfgPanel(cfg));
+        scrollPane.getHorizontalScrollBar().setUnitIncrement(SCROLL_UNIT);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(SCROLL_UNIT);
+        frame.add(scrollPane);
+        frame.pack();
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        Dimension size = frame.getSize();
+        // room for the boxes to be moved apart, within the screen
+        frame.setSize(Math.clamp(size.width, screen.width / 2, screen.width * 4 / 5),
+                Math.clamp(size.height, screen.height / 2, screen.height * 4 / 5));
+        frame.setLocationByPlatform(true);
+        frame.setVisible(true);
     }
 
-    /** Draws the graph into a temporary image, deleted when the application ends. */
-    static File writeGraph(ControlFlowGraph cfg, String className) throws IOException {
-        SourceStringReader reader = new SourceStringReader(ControlFlowGraphPlantUMLWriter.write(cfg));
-        final ByteArrayOutputStream os = new ByteArrayOutputStream();
-        // Write the first image to "os"
-        reader.outputImage(os, new FileFormatOption(FileFormat.SVG));
-
-        // The XML is stored into svg
-        final String svg = new String(os.toByteArray(), StandardCharsets.UTF_8);
+    static String title(ControlFlowGraph cfg, String className) {
         Method method = cfg.getMethod();
-        String svgFileName = Utility.pathToPackage(className) + '.' + method.getName().replaceAll("[^a-zA-Z0-9\\.\\-]", "_");
-        // in a directory of its own that only its owner can access, deleted when the application ends
-        File svgFile = new TempFile("." + svgFileName + ".svg");
-        Files.write(svgFile.toPath(), svg.getBytes(StandardCharsets.UTF_8));
-        return svgFile;
+        return "Control Flow Graph - " + Utility.pathToPackage(className) + '.' + method.getName();
     }
 }

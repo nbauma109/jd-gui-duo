@@ -85,6 +85,11 @@ public final class CompiledEntries {
         return found;
     }
 
+    /** Removes the entry of the file of the archive, so that what needs it fails. */
+    static void detachRoot(Container.Entry entry) {
+        ((FakeEntry) entry.getContainer().getRoot()).parent = null;
+    }
+
     /** Compiles the sources (path and text) and gives the class files by their path. */
     public static Map<String, byte[]> compile(Path directory, Map<String, String> sources) throws IOException {
         Path classes = directory.resolve("classes");

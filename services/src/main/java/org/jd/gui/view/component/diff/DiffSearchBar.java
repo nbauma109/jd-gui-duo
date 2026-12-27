@@ -30,7 +30,8 @@ import org.jd.gui.view.SearchUIOptions;
  */
 final class DiffSearchBar extends JPanel {
 
-	private final RSyntaxTextArea area;
+	private static final long serialVersionUID = 1L;
+    private final RSyntaxTextArea area;
 	private final transient SearchBar bar;
 	private final JTextField query;
 	private final JLabel result;

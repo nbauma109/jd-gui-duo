@@ -176,7 +176,7 @@ Right-click on a method of the outline tree and select 'Show Byte Code' in the c
 ![image](https://javadecompiler.org/jd-gui-duo/bytecode-view.png)
 
 To get a visual of the control flow graph that is used by JD-Core v1 for each of the decompilation steps, select one of the menus 'Show Control Flow Graph ...'.
-The graph is built by [plantuml](https://plantuml.com/).
+The graph opens in a window of boxes which you can drag with the mouse; the arrows follow them. Moving a loop moves the boxes of its body. Drag the background to scroll, and hold Ctrl (Cmd on macOS) while turning the mouse wheel to zoom.
 
 ![image](https://javadecompiler.org/jd-gui-duo/show-cfg.png)
 
@@ -293,6 +293,31 @@ If the code is misaligned, the numbers will appear in red.
 ![image](https://javadecompiler.org/jd-gui-duo/realign.png)
 
 ![image](https://javadecompiler.org/jd-gui-duo/misaligned.png)
+
+## Dockable panels
+
+Open the Project Explorer / Debug thread panel with **Navigation > Show Explorer Panel** when an archive is selected, or the Variables / Breakpoints / Expressions panel with **Debug > Show Debug Panel**.
+Drag either divider to resize its panel. Click the small triangle centered on the divider to collapse or expand the panel; the arrow points in the direction the panel will move.
+
+**Side-by-side layout:** the debugger is stopped at a breakpoint, with the thread tree, decompiled source and live variables visible.
+
+![Explorer and Debug panels docked on the left and right of the decompiled source](assets/screenshots/dockable-panels/docked.png)
+
+Use **Dock...** to place either panel on the left, right, top or bottom, or detach it into a resizable floating window. The same choices are available under **Navigation > Dock Explorer Panel** and **Debug > Dock Debug Panel** if a narrow or short window clips the dock controls.
+
+**Bottom docking:** the Variables panel can move below the source editor while the Explorer stays on the left.
+
+![Debug panel docked along the bottom of the window](assets/screenshots/dockable-panels/bottom-docked.png)
+
+**Collapsed panels:** hide both sidebars to give the source editor more room. Click the triangles at the edges to reopen them; their previous sizes are restored when space permits.
+
+![Both side panels collapsed, with centered show triangles at the window edges](assets/screenshots/dockable-panels/collapsed.png)
+
+**Floating window:** the detached Debug panel stays resizable and shares the debugger keyboard shortcuts with the main window.
+
+![Live Debug variables in a separate floating window next to the source editor](assets/screenshots/dockable-panels/floating.png)
+
+Closing a floating window docks the panel back at its previous edge. The docked position, horizontal and vertical sizes, and collapsed state are saved separately for each panel. A floating explorer follows its archive tab.
 
 ## Remove unnecessary casts
 

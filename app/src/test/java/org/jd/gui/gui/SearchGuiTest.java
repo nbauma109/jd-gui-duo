@@ -7,6 +7,7 @@
 
 package org.jd.gui.gui;
 import org.assertj.swing.fixture.DialogFixture;
+import org.assertj.swing.fixture.JButtonFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,9 +125,19 @@ class SearchGuiTest extends GuiTestBase {
 
         int row = rows(results).indexOf("Shape");
         assertThat(row).as("rows " + rows(results)).isGreaterThanOrEqualTo(0);
-        dialog.tree().doubleClickRow(row);
+        // Select the result and use the explicit Open action. A native double-click can be
+        // delivered as two single clicks on a busy CI display, leaving the result selected.
+        dialog.tree().clickRow(row);
+        waitUntil("the Shape result is selected", () -> {
+            int shapeRow = rowOf(results, "Shape");
+            return shapeRow >= 0 && results.isRowSelected(shapeRow);
+        });
+        JButtonFixture open = button(dialog, "Open");
+        waitUntil("Open is enabled", () -> open.target().isEnabled());
+        open.click();
 
         waitUntil("the main window shows the type", () -> window.target().getTitle().startsWith("Shape.class"));
+        waitUntil("the decompiled Shape is displayed", () -> sourceText().contains("Shape"));
     }
 
     private DialogFixture openSearchAndType(String text) {

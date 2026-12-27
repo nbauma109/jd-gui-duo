@@ -25,6 +25,7 @@ import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer;
 import org.jd.gui.util.parser.spotbugs.SpotBugsAnalyzer.Finding;
 import org.jd.gui.util.parser.spotbugs.SpotBugsParser;
 import org.jd.gui.util.parser.spotbugs.SpotBugsLineMapping;
+import org.jd.gui.util.parser.spotbugs.SpotBugsPreferences;
 import org.jd.gui.util.parser.spotbugs.SpotBugsErrorStrip;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -94,7 +95,11 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
         OMIT_THIS_PREFIX,
         DISPLAY_DEFAULT_CONSTRUCTOR,
         ADVANCED_CLASS_LOOKUP,
-        "StretchLines"
+        "StretchLines",
+        SpotBugsPreferences.CFR_TRACK_BYTECODE,
+        SpotBugsPreferences.FERNFLOWER_SOURCE_MAPPING,
+        SpotBugsPreferences.VINEFLOWER_SOURCE_MAPPING,
+        SpotBugsPreferences.JADX_DEBUG_INFO
     );
     private static final List<String> PARSER_RELEVANT_PREFERENCES = List.of(
         SHOW_COMPILER_ERRORS,
@@ -118,6 +123,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     private final transient SpotBugsParser spotBugsParser = new SpotBugsParser(() -> spotBugsLineNumbers);
     private transient SwingWorker<List<Finding>, Void> spotBugsWorker;
     private transient List<Finding> spotBugsFindings;
+    private boolean spotBugsFailed;
     private boolean spotBugsEnabled;
 
     private int maximumLineNumber = -1;
@@ -166,39 +172,45 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
     private void refreshSpotBugs() {
         if (!spotBugsEnabled) {
             cancelSpotBugs();
+            spotBugsFailed = false; // Switching SpotBugs off and on again retries a failed analysis.
             spotBugsParser.setFindings(List.of());
             textArea.forceReparsing(spotBugsParser);
         } else if (spotBugsFindings != null) {
             spotBugsParser.setFindings(spotBugsFindings);
             textArea.forceReparsing(spotBugsParser);
-        } else if (isDisplayable() && spotBugsWorker == null) {
-            spotBugsWorker = new SwingWorker<>() {
-                @Override
-                protected List<Finding> doInBackground() throws Exception {
-                    return SpotBugsAnalyzer.analyze(entry);
-                }
-
-                @Override
-                protected void done() {
-                    if (spotBugsWorker != this) {
-                        return;
-                    }
-                    spotBugsWorker = null;
-                    if (isCancelled()) {
-                        return;
-                    }
-                    try {
-                        spotBugsFindings = get();
-                        refreshSpotBugs();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    } catch (ExecutionException e) {
-                        LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
-                    }
-                }
-            };
-            SPOTBUGS_EXECUTOR.execute(spotBugsWorker);
+        } else if (isDisplayable() && spotBugsWorker == null && !spotBugsFailed) {
+            startSpotBugsAnalysis();
         }
+    }
+
+    private void startSpotBugsAnalysis() {
+        spotBugsWorker = new SwingWorker<>() {
+            @Override
+            protected List<Finding> doInBackground() throws Exception {
+                return SpotBugsAnalyzer.analyze(entry);
+            }
+
+            @Override
+            protected void done() {
+                if (spotBugsWorker != this) {
+                    return;
+                }
+                spotBugsWorker = null;
+                if (isCancelled()) {
+                    return;
+                }
+                try {
+                    spotBugsFindings = get();
+                    refreshSpotBugs();
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    spotBugsFailed = true;
+                    LOGGER.log(System.Logger.Level.WARNING, "SpotBugs analysis failed", e.getCause());
+                }
+            }
+        };
+        SPOTBUGS_EXECUTOR.execute(spotBugsWorker);
     }
 
     @Override
@@ -262,6 +274,10 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         setLineNumber(textAreaLineNumber, sourceLineNumber);
                     }
                 }
+                spotBugsLineNumbers.clear();
+                if (!parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    spotBugsLineNumbers.putAll(decompilationResult.getLineNumbers());
+                }
                 if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
                     /*
                      * if hyperlinks are empty, it means the links are not supported by the decompiler, so the JAVA parser is called to
@@ -273,7 +289,7 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                         decompilationResult.setDecompiledOutput(new RemoveUnnecessaryCasts(api, entry).process(decompilationResult.getDecompiledOutput()));
                     }
                     parseAndSetText(decompilationResult.getDecompiledOutput());
-                    if (spotBugsEnabled && parserRealignmentRequired && !removeUnnecessaryCasts) {
+                    if (parserRealignmentRequired && !removeUnnecessaryCasts) {
                         spotBugsLineNumbers.clear();
                         spotBugsLineNumbers.putAll(SpotBugsLineMapping.realignedLines(decompilationResult.getDecompiledOutput()));
                     }
