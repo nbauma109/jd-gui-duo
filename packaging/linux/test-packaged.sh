@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Smoke-tests the packaged Linux application: unpacks the tar.xz into a folder whose name contains spaces,
+# Smoke-tests the packaged Linux application: unpacks the zip into a folder whose name contains spaces,
 # starts jd-gui-duo.sh on a jar, and checks that the main window shows up with the file in its title.
 # Also checks the desktop integration (menu entry, file types, "Open With" association) in a sandboxed
 # XDG_DATA_HOME. Needs a running X server (DISPLAY), xdotool and ImageMagick (for the screenshot);
 # desktop-file-utils and xdg-utils are used when installed.
-# Usage: test-packaged.sh <jd-gui-duo-linux-*.tar.xz> <fixture.jar> [screenshot-dir]
+# Usage: test-packaged.sh <jd-gui-duo-linux-*.zip> <fixture.jar> [screenshot-dir]
 set -euo pipefail
 archive="$(realpath "$1")"
 fixture="$(realpath "$2")"
@@ -16,7 +16,7 @@ root="$work/folder with spaces/JD GUI"
 mkdir -p "$root"
 trap '[ -z "${pid:-}" ] || kill "$pid" 2>/dev/null || true; rm -rf "$work"' EXIT
 
-tar -xJf "$archive" -C "$root"
+unzip -q "$archive" -d "$root"
 for required in jd-gui-duo.sh jre/bin/java lib install-desktop-integration.sh jd-gui-duo.desktop.template jd-gui-duo-mime.xml jd-gui-duo.png; do
   [ -e "$root/$required" ] || { echo "Missing $required in the package"; exit 1; }
 done

@@ -16,7 +16,7 @@
     * the uninstaller removes the files and the registry keys.
 
 .EXAMPLE
-  .\test-packaged.ps1 -Archive jd-gui-duo-windows-2.0.118.tar.xz -Fixture packaged-smoke.jar -Installer setup.exe
+  .\test-packaged.ps1 -Archive jd-gui-duo-windows-2.0.118.zip -Fixture packaged-smoke.jar -Installer setup.exe
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $Archive,
@@ -92,7 +92,7 @@ function Test-Portable {
     Write-Host '=== Portable archive'
     $root = Join-Path $work 'folder with spaces\JD GUI'
     New-Item -ItemType Directory -Force -Path $root | Out-Null
-    tar.exe -xf $Archive -C $root
+    Expand-Archive -LiteralPath $Archive -DestinationPath $root
     $exe = Join-Path $root 'jd-gui-duo.exe'
     if (-not (Test-Path $exe)) { throw "jd-gui-duo.exe is missing from the archive" }
     if (-not (Test-Path (Join-Path $root 'jre\bin\java.exe'))) { throw "The bundled runtime is missing" }

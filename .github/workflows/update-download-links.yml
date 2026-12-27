@@ -40,7 +40,7 @@ jobs:
           update_file() {
             FILE="$1"
             sed -E -i \
-              "s#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/[0-9]+\.[0-9]+\.[0-9]+/${REPO}-[0-9]+\.[0-9]+\.[0-9]+#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}#g" \
+              "s#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/[0-9]+\.[0-9]+\.[0-9]+/${REPO}-[0-9]+\.[0-9]+\.[0-9]+-(windows|linux|macos)\.(tar\.xz|zip)#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}-\1.zip#g" \
               "$FILE"
           }
 

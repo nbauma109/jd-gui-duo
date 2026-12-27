@@ -48,9 +48,9 @@ jobs:
     - name: Build Windows installer
       shell: pwsh
       run: |
-        $archive = Get-ChildItem assembler\target -Filter *windows*.tar.xz | Select-Object -First 1
+        $archive = Get-ChildItem assembler\target -Filter *windows*.zip | Select-Object -First 1
         if ($null -eq $archive) {
-          throw "No Windows archive matching *windows*.tar.xz was found in assembler\\target."
+          throw "No Windows archive matching *windows*.zip was found in assembler\\target."
         }
 
         .\packaging\windows\build-installer.ps1 `
@@ -64,7 +64,7 @@ jobs:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
         files: |
-          **/jd-*.tar.xz
+          assembler/target/jd-gui-duo-*.zip
           **/jd-gui-duo-windows-*-setup.exe
     # A release made with the token of a workflow starts no workflow, but a dispatch made with it does.
     - name: Trigger downstream workflows

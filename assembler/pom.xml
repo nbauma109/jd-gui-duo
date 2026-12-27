@@ -340,28 +340,28 @@ exec "$JAVA" -ea \
             <configuration>
               <artifacts>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>windows</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>linux</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>linux-arm64</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>macos</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>macos-arm64</classifier>
                 </artifact>
               </artifacts>
@@ -378,78 +378,78 @@ exec "$JAVA" -ea \
             <phase>none</phase>
           </execution>
           <execution>
-            <id>install-windows-tar.xz</id>
+            <id>install-windows-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>windows</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-linux-tar.xz</id>
+            <id>install-linux-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>linux</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-linux-arm64-tar.xz</id>
+            <id>install-linux-arm64-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>linux-arm64</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-macos-tar.xz</id>
+            <id>install-macos-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>macos</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-macos-arm64-tar.xz</id>
+            <id>install-macos-arm64-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>macos-arm64</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
         </executions>
