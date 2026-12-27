@@ -141,9 +141,9 @@ jobs:
             throw "No application executable 'jd-gui-duo.exe' was found in assembler\target\windows."
           }
 
-          $archive = Get-ChildItem (Join-Path $sourceRoot 'assembler\target') -Filter 'jd-gui-duo-windows-*.tar.xz' | Select-Object -First 1
+          $archive = Get-ChildItem (Join-Path $sourceRoot 'assembler\target') -Filter 'jd-gui-duo-windows-*.zip' | Select-Object -First 1
           if ($null -eq $archive) {
-            throw "No Windows archive matching jd-gui-duo-windows-*.tar.xz was found in assembler\target."
+            throw "No Windows archive matching jd-gui-duo-windows-*.zip was found in assembler\target."
           }
 
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -317,7 +317,7 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path $bundleRoot | Out-Null
 
-          $inputArchivePath = Join-Path $PWD "dist\unsigned-archive\jd-gui-duo-windows-$version.tar.xz"
+          $inputArchivePath = Join-Path $PWD "dist\unsigned-archive\jd-gui-duo-windows-$version.zip"
           if ($env:SIGNING_POLICY_SLUG -eq 'release-signing') {
             if ([string]::IsNullOrWhiteSpace($releaseTag)) {
               throw "Validated release tag output is missing."
@@ -325,7 +325,7 @@ jobs:
 
             $releaseInputRoot = Join-Path $bundleRoot 'release-input'
             New-Item -ItemType Directory -Force -Path $releaseInputRoot | Out-Null
-            $releaseArchiveName = "jd-gui-duo-windows-$version.tar.xz"
+            $releaseArchiveName = "jd-gui-duo-windows-$version.zip"
             gh release download $releaseTag --repo $repo --pattern $releaseArchiveName --dir $releaseInputRoot
             if ($LASTEXITCODE -ne 0) {
               throw "Failed to download release archive '$releaseArchiveName'."
@@ -342,24 +342,13 @@ jobs:
           }
 
           $extractRoot = Join-Path $bundleRoot 'windows'
-          New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
-          tar -xf $inputArchivePath -C $extractRoot
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to extract $inputArchivePath."
-          }
+          Expand-Archive -LiteralPath $inputArchivePath -DestinationPath $extractRoot
 
           & $replaceAppExecutableScript -Root $extractRoot -SignedExecutable $signedAppExecutables[0].FullName
 
-          $signedArchivePath = Join-Path $bundleRoot "jd-gui-duo-windows-$version.tar.xz"
+          $signedArchivePath = Join-Path $bundleRoot "jd-gui-duo-windows-$version.zip"
           $inputArchiveHash = (Get-FileHash -Algorithm SHA256 $inputArchivePath).Hash
-          $tarEntries = @(Get-ChildItem $extractRoot -Force | ForEach-Object { $_.Name })
-          if ($tarEntries.Count -eq 0) {
-            throw "No entries were found after extracting the Windows archive."
-          }
-          tar -cJf $signedArchivePath -C $extractRoot @tarEntries
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to rebuild jd-gui-duo-windows-$version.tar.xz with the signed app executable."
-          }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($extractRoot, $signedArchivePath)
 
           $unsignedInstallerPath = Join-Path $bundleRoot "jd-gui-duo-windows-$version-setup.exe"
           & $buildInstallerScript `
@@ -373,6 +362,14 @@ jobs:
 
           "input_archive_sha256=$inputArchiveHash" >> $env:GITHUB_OUTPUT
           "unsigned_installer_executable=$unsignedInstallerPath" >> $env:GITHUB_OUTPUT
+          "signed_archive=$signedArchivePath" >> $env:GITHUB_OUTPUT
+
+      - name: Preserve the signed Windows zip used for the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-windows-archive-${{ needs.submit-app-signing.outputs.version }}
+          path: ${{ steps.signed_bundle.outputs.signed_archive }}
+          if-no-files-found: error
 
       - name: Upload installer signing input
         id: upload_installer_signing_input
@@ -433,6 +430,12 @@ jobs:
           name: approved-windows-app-${{ needs.submit-app-signing.outputs.version }}
           path: dist/signed-app
 
+      - name: Download the signed Windows zip
+        uses: actions/download-artifact@v8
+        with:
+          name: signed-windows-archive-${{ needs.submit-app-signing.outputs.version }}
+          path: dist/signed-archive
+
       - name: Retrieve approved signed installer
         shell: pwsh
         env:
@@ -466,6 +469,7 @@ jobs:
           path: |
             dist/signed-app
             dist/signed-installer
+            dist/signed-archive
           if-no-files-found: error
 
       - name: Update release Windows assets
@@ -484,24 +488,11 @@ jobs:
           $version = $env:VERSION
           $repo = $env:REPOSITORY
           $releaseTag = $env:RELEASE_TAG
-          $toolsRoot = Join-Path $env:GITHUB_WORKSPACE 'workflow-tools'
-          $portableZipScript = Join-Path $toolsRoot 'packaging\windows\build-portable-zip.ps1'
-          $replaceAppExecutableScript = Join-Path $toolsRoot 'packaging\windows\replace-app-executable.ps1'
-
           $setupAssetName = "jd-gui-duo-windows-$version-setup.exe"
           $zipAssetName = "jd-gui-duo-windows-$version.zip"
-          $tarXzAssetName = "jd-gui-duo-windows-$version.tar.xz"
-
-          if (-not (Test-Path $portableZipScript)) {
-            throw "The portable zip helper script was not found at $portableZipScript."
-          }
-          if (-not (Test-Path $replaceAppExecutableScript)) {
-            throw "The executable replacement helper script was not found at $replaceAppExecutableScript."
-          }
-
-          $signedAppExecutables = @(Get-ChildItem 'dist\signed-app' -Recurse -File -Filter 'jd-gui-duo.exe')
-          if ($signedAppExecutables.Count -ne 1) {
-            throw "Expected exactly one signed jd-gui-duo.exe in dist\signed-app, found $($signedAppExecutables.Count)."
+          $zipAssetPath = Join-Path $PWD "dist\signed-archive\$zipAssetName"
+          if (-not (Test-Path -LiteralPath $zipAssetPath -PathType Leaf)) {
+            throw "The signed Windows archive was not found at $zipAssetPath."
           }
 
           $signedInstallerExecutables = @(Get-ChildItem 'dist\signed-installer' -Recurse -File -Filter $setupAssetName)
@@ -515,7 +506,7 @@ jobs:
 
           $release = gh release view $releaseTag --repo $repo --json assets | ConvertFrom-Json
           $publishedAssetNames = @($release.assets | ForEach-Object { $_.name })
-          foreach ($assetName in @($setupAssetName, $tarXzAssetName)) {
+          foreach ($assetName in @($setupAssetName, $zipAssetName)) {
             if ($publishedAssetNames -notcontains $assetName) {
               throw "Release '$releaseTag' does not contain required asset '$assetName'."
             }
@@ -523,57 +514,24 @@ jobs:
 
           $releaseAssetRoot = Join-Path $PWD 'dist\release-assets'
           New-Item -ItemType Directory -Force -Path $releaseAssetRoot | Out-Null
-          foreach ($assetName in @($setupAssetName, $tarXzAssetName)) {
+          foreach ($assetName in @($setupAssetName, $zipAssetName)) {
             gh release download $releaseTag --repo $repo --pattern $assetName --dir $releaseAssetRoot
             if ($LASTEXITCODE -ne 0) {
               throw "Failed to download release asset '$assetName'."
             }
           }
 
-          $originalTarXzAssetPath = Join-Path $releaseAssetRoot $tarXzAssetName
+          $originalZipAssetPath = Join-Path $releaseAssetRoot $zipAssetName
           $expectedInputArchiveHash = $env:INPUT_ARCHIVE_SHA256
-          $actualInputArchiveHash = (Get-FileHash -Algorithm SHA256 $originalTarXzAssetPath).Hash
+          $actualInputArchiveHash = (Get-FileHash -Algorithm SHA256 $originalZipAssetPath).Hash
           if ($actualInputArchiveHash -ne $expectedInputArchiveHash) {
-            throw "Release archive '$tarXzAssetName' changed after the installer was built. Expected=$expectedInputArchiveHash Actual=$actualInputArchiveHash"
+            throw "Release archive '$zipAssetName' changed after the installer was built. Expected=$expectedInputArchiveHash Actual=$actualInputArchiveHash"
           }
 
           $setupAssetPath = Join-Path $releaseAssetRoot $setupAssetName
           Copy-Item $signedInstallerExecutables[0].FullName $setupAssetPath -Force
 
-          $tarXzAssetPath = $originalTarXzAssetPath
-          $tarXzExtractRoot = Join-Path $releaseAssetRoot 'tarxz'
-          if (Test-Path $tarXzExtractRoot) {
-            Remove-Item -Recurse -Force $tarXzExtractRoot
-          }
-          New-Item -ItemType Directory -Force -Path $tarXzExtractRoot | Out-Null
-          tar -xf $tarXzAssetPath -C $tarXzExtractRoot
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to extract $tarXzAssetName."
-          }
-          & $replaceAppExecutableScript -Root $tarXzExtractRoot -SignedExecutable $signedAppExecutables[0].FullName
-          $updatedTarXzPath = Join-Path $releaseAssetRoot "updated-$tarXzAssetName"
-          if (Test-Path $updatedTarXzPath) {
-            Remove-Item -Force $updatedTarXzPath
-          }
-          $tarEntries = @(Get-ChildItem $tarXzExtractRoot -Force | ForEach-Object { $_.Name })
-          if ($tarEntries.Count -eq 0) {
-            throw "No entries were found after extracting $tarXzAssetName."
-          }
-          tar -cJf $updatedTarXzPath -C $tarXzExtractRoot @tarEntries
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to rebuild $tarXzAssetName."
-          }
-          Move-Item $updatedTarXzPath $tarXzAssetPath -Force
-
-          $zipAssetPath = Join-Path $releaseAssetRoot $zipAssetName
-          & $portableZipScript `
-            -InputArchive $tarXzAssetPath `
-            -OutputZip $zipAssetPath
-          if (-not (Test-Path $zipAssetPath)) {
-            throw "Failed to rebuild $zipAssetName."
-          }
-
-          gh release upload $releaseTag $setupAssetPath $zipAssetPath $tarXzAssetPath --repo $repo --clobber
+          gh release upload $releaseTag $setupAssetPath $zipAssetPath --repo $repo --clobber
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to upload signed Windows release assets."
           }
@@ -583,7 +541,7 @@ jobs:
             Remove-Item -Recurse -Force $verifyRoot
           }
           New-Item -ItemType Directory -Force -Path $verifyRoot | Out-Null
-          foreach ($assetName in @($setupAssetName, $zipAssetName, $tarXzAssetName)) {
+          foreach ($assetName in @($setupAssetName, $zipAssetName)) {
             gh release download $releaseTag --repo $repo --pattern $assetName --dir $verifyRoot
             if ($LASTEXITCODE -ne 0) {
               throw "Failed to download uploaded release asset '$assetName' for verification."
@@ -592,8 +550,7 @@ jobs:
 
           foreach ($asset in @(
             @{ Name = $setupAssetName; LocalPath = $setupAssetPath },
-            @{ Name = $zipAssetName; LocalPath = $zipAssetPath },
-            @{ Name = $tarXzAssetName; LocalPath = $tarXzAssetPath }
+            @{ Name = $zipAssetName; LocalPath = $zipAssetPath }
           )) {
             $assetName = $asset['Name']
             $localPath = $asset['LocalPath']

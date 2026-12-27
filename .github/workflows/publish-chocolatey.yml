@@ -54,54 +54,20 @@ jobs:
             throw "Missing CHOCO_API_KEY secret."
           }
 
-      - name: Download Windows release archive
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          gh release download "${{ steps.release.outputs.tag }}" `
-            --repo "${{ github.repository }}" `
-            --pattern "*windows*.tar.xz" `
-            --dir dist
-
-      - name: Build portable Windows zip
+      - name: Download portable Windows zip
         id: asset
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
           $zipName = "jd-gui-duo-windows-${{ steps.release.outputs.version }}.zip"
           $zipPath = Join-Path $PWD "dist\$zipName"
-          $existingAsset = gh release view "${{ steps.release.outputs.tag }}" `
+          gh release download "${{ steps.release.outputs.tag }}" `
             --repo "${{ github.repository }}" `
-            --json assets `
-            --jq ".assets[] | select(.name == `"$zipName`") | .name"
-
-          if ([string]::IsNullOrWhiteSpace($existingAsset)) {
-            $archive = Get-ChildItem dist -Filter *.tar.xz | Select-Object -First 1
-            if ($null -eq $archive) {
-              throw "No Windows archive matching *windows*.tar.xz was found."
-            }
-
-            .\packaging\windows\build-portable-zip.ps1 `
-              -InputArchive $archive.FullName `
-              -OutputZip $zipPath
-
-            for ($attempt = 1; $attempt -le 6; $attempt++) {
-              gh release upload "${{ steps.release.outputs.tag }}" $zipPath --repo "${{ github.repository }}"
-              if ($LASTEXITCODE -eq 0) {
-                break
-              }
-
-              if ($attempt -eq 6) {
-                throw "Failed to upload $zipName after multiple attempts."
-              }
-
-              Start-Sleep -Seconds (5 * $attempt)
-            }
-          } else {
-            gh release download "${{ steps.release.outputs.tag }}" `
-              --repo "${{ github.repository }}" `
-              --pattern $zipName `
-              --dir dist
+            --pattern $zipName `
+            --dir dist
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to download release asset '$zipName'."
           }
 
           $hash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToUpperInvariant()

@@ -45,7 +45,7 @@ jobs:
       with:
         name: distributions
         path: |
-          assembler/target/jd-gui-duo-*.tar.xz
+          assembler/target/jd-gui-duo-*.zip
           ${{ runner.temp }}/fixture/packaged-smoke.jar
         if-no-files-found: error
 
@@ -66,12 +66,12 @@ jobs:
     - name: Build the installer
       shell: pwsh
       run: |
-        $archive = Get-ChildItem dist -Recurse -Filter *windows*.tar.xz | Select-Object -First 1
+        $archive = Get-ChildItem dist -Recurse -Filter jd-gui-duo-windows-*.zip | Select-Object -First 1
         .\packaging\windows\build-installer.ps1 -InputArchive $archive.FullName -OutputInstaller "$PWD\dist\setup.exe" -AppVersion "0.0.0-test"
     - name: Test the exe, the installer and the file association
       shell: pwsh
       run: |
-        $archive = Get-ChildItem dist -Recurse -Filter *windows*.tar.xz | Select-Object -First 1
+        $archive = Get-ChildItem dist -Recurse -Filter jd-gui-duo-windows-*.zip | Select-Object -First 1
         $fixture = Get-ChildItem dist -Recurse -Filter packaged-smoke.jar | Select-Object -First 1
         .\packaging\windows\test-packaged.ps1 -Archive $archive.FullName -Fixture $fixture.FullName -Installer "$PWD\dist\setup.exe" -ShotsDir "$PWD\shots"
     - uses: actions/upload-artifact@v7
@@ -96,7 +96,7 @@ jobs:
         path: dist
     - name: Test the .app bundle
       run: |
-        archive="$(find dist -name '*macos*.tar.xz' | head -1)"
+        archive="$(find dist -name 'jd-gui-duo-macos-[0-9]*.zip' | head -1)"
         fixture="$(find dist -name packaged-smoke.jar | head -1)"
         packaging/macos/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7
@@ -128,7 +128,7 @@ jobs:
         sleep 2
     - name: Test the Linux archive
       run: |
-        archive="$(find dist -name '*linux*.tar.xz' | head -1)"
+        archive="$(find dist -name 'jd-gui-duo-linux-[0-9]*.zip' | head -1)"
         fixture="$(find dist -name packaged-smoke.jar | head -1)"
         packaging/linux/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7

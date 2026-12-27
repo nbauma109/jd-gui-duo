@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Smoke-tests the packaged macOS application bundle: unpacks the tar.xz into a folder whose name contains
+# Smoke-tests the packaged macOS application bundle: unpacks the zip into a folder whose name contains
 # spaces, validates the bundle (Info.plist, launcher, runtime), starts it on a jar through LaunchServices
 # (like Finder does) and checks that it shows a window.
-# Usage: test-packaged.sh <jd-gui-duo-macos-*.tar.xz> <fixture.jar> [screenshot-dir]
+# Usage: test-packaged.sh <jd-gui-duo-macos-*.zip> <fixture.jar> [screenshot-dir]
 set -euo pipefail
 archive="$(realpath "$1")"
 fixture="$(realpath "$2")"
@@ -14,7 +14,7 @@ root="$work/folder with spaces"
 mkdir -p "$root"
 trap 'pkill -f "$root/jd-gui-duo.app" 2>/dev/null || true; rm -rf "$work"' EXIT
 
-tar -xJf "$archive" -C "$root"
+unzip -q "$archive" -d "$root"
 app="$root/jd-gui-duo.app"
 
 echo "--- bundle structure"
