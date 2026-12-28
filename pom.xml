@@ -125,11 +125,6 @@
         <version>3.0.5</version>
       </dependency>
       <dependency>
-        <groupId>org.glassfish</groupId>
-        <artifactId>jakarta.json</artifactId>
-        <version>2.0.1</version>
-      </dependency>
-      <dependency>
         <groupId>com.formdev</groupId>
         <artifactId>flatlaf</artifactId>
         <version>${flatlaf.version}</version>
@@ -158,6 +153,13 @@
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs</artifactId>
         <version>4.10.5</version>
+        <exclusions>
+          <!-- SpotBugs uses SLF4J; the application supplies its logging provider. -->
+          <exclusion>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
       <!-- SpotBugs and jd-util share BCEL. Resolve one version across the reactor. -->
       <dependency>
@@ -172,7 +174,7 @@
       </dependency>
       <dependency>
         <groupId>de.femtopedia.dex2jar</groupId>
-        <artifactId>dex-tools</artifactId>
+        <artifactId>dex-translator</artifactId>
         <version>${dex2jar.version}</version>
       </dependency>
       <dependency>
