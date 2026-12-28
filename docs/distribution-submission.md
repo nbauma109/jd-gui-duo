@@ -126,5 +126,5 @@ API posting cost:
 `release.yml` dispatches the downstream workflows (`crosspost.yml` and
 `sign-windows-with-signpath.yml`) with the token of the workflow (`actions: write`), so no personal access
 token is needed for it.  `PAT_TOKEN` is still used by `refactor.yml` and by
-`update-pull-requests.yml`.
+`merge.yml`.
 

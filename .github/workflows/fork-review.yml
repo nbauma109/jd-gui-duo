@@ -26,9 +26,9 @@ jobs:
       pull-requests: read
     steps:
       - id: fork
-        uses: nbauma109/ci/fork-pull-request@ecd3579ed131b079f1c63a521bb56a95e7139672
+        uses: nbauma109/ci/fork-pull-request@35e39474eb0d6de96bf9cd27b295c80d7d0386a9
       - if: steps.fork.outputs.pull-request != ''
-        uses: nbauma109/ci/request-codex-review@ecd3579ed131b079f1c63a521bb56a95e7139672
+        uses: nbauma109/ci/request-codex-review@35e39474eb0d6de96bf9cd27b295c80d7d0386a9
         with:
           token: ${{ secrets.CODEX_GITHUB_TOKEN }}
           pull-request: ${{ steps.fork.outputs.pull-request }}
