@@ -47,6 +47,11 @@ class SpotBugsErrorStripTest {
                         notice.setShowInEditor(false);
                         result.addNotice(notice);
                     }
+                    DefaultParserNotice warning = new DefaultParserNotice(this, "Compiler warning", 2);
+                    warning.setLevel(ParserNotice.Level.WARNING);
+                    warning.setColor(compilerColor);
+                    warning.setShowInEditor(false);
+                    result.addNotice(warning);
                     return result;
                 }
             };
@@ -66,6 +71,7 @@ class SpotBugsErrorStripTest {
                 assertTrue(mixed.getToolTipText().contains("Bad value &lt;null&gt; &amp; invalid state"));
                 assertTrue(mixed.getToolTipText().contains("rank 2"));
                 assertTrue(mixed.getToolTipText().contains("Compiler error"));
+                assertTrue(mixed.getToolTipText().contains("Compiler warning"));
                 BufferedImage mixedImage = paint(mixed);
                 Color severe = SpotBugsParser.color(BugRankCategory.SCARIEST);
                 assertTrue(containsColor(mixedImage, severe, 0, 14), "bug must occupy the bug lane");

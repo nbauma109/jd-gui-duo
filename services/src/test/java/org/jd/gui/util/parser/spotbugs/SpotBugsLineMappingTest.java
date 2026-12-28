@@ -122,7 +122,7 @@ class SpotBugsLineMappingTest {
                 "--release", "8", "-g", "-d", directory.toString(), file.toString()));
 
         List<SpotBugsAnalyzer.Finding> nested = SpotBugsAnalyzer.analyze(Files.readAllBytes(directory.resolve("Outer.class")),
-                List.of(Files.readAllBytes(directory.resolve("Outer$Inner.class"))), null);
+                List.of(Files.readAllBytes(directory.resolve("Outer$Inner.class"))), directory);
 
         assertTrue(nested.stream().anyMatch(f -> f.type().equals("RV_ABSOLUTE_VALUE_OF_HASHCODE") && f.sourceLine() == 4),
                 nested.toString());
@@ -131,10 +131,13 @@ class SpotBugsLineMappingTest {
     @Test
     void theClassPathOfAClassIsItsArchiveOrItsRootDirectory() throws Exception {
         Path archive = Files.createFile(directory.resolve("classpath.jar"));
+        Path zip = Files.createFile(directory.resolve("classpath.zip"));
         Path exploded = directory.resolve("demo/Buggy.class");
 
         assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(directory.toUri(), "demo/Buggy"));
         assertEquals(archive, SpotBugsAnalyzer.auxiliaryPath(archive.toUri(), "demo/Buggy"));
+        assertEquals(zip, SpotBugsAnalyzer.auxiliaryPath(zip.toUri(), "demo/Buggy"));
+        assertNull(SpotBugsAnalyzer.auxiliaryPath(java.net.URI.create("file://host/demo/Buggy.class"), "demo/Buggy"));
         assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(exploded.toUri(), "demo/Buggy"));
         assertNull(SpotBugsAnalyzer.auxiliaryPath(directory.resolve("Other.class").toUri(), "demo/Buggy"));
         assertNull(SpotBugsAnalyzer.auxiliaryPath(java.net.URI.create("http://host/a.jar"), "demo/Buggy"));

@@ -35,7 +35,7 @@ class SpotBugsParserTest {
     void mapsOnlyKnownSourceLinesAndDisplaysSeverityColors() throws Exception {
         RSyntaxDocument document = new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_JAVA);
         document.insertString(0, "a\nb\nc\nd\ne\n", null);
-        SpotBugsParser parser = new SpotBugsParser(() -> Map.of(2, 10, 3, 10, 4, 20, 5, 30, 6, 40, 100, 50));
+        SpotBugsParser parser = new SpotBugsParser(() -> Map.of(2, 10, 3, 10, 4, 20, 5, 30, 6, 40, 100, 50, 0, 60, 1, 0));
         parser.setFindings(List.of(
                 new Finding(10, 18, "LOW", "Low"),
                 new Finding(10, 2, "HIGH", "High"),
@@ -43,7 +43,9 @@ class SpotBugsParserTest {
                 new Finding(30, 11, "TROUBLING", "Troubling"),
                 new Finding(40, 16, "CONCERN", "Concern"),
                 new Finding(99, 2, "UNKNOWN", "Unknown"),
-                new Finding(50, 2, "OUTSIDE", "Outside")));
+                new Finding(50, 2, "OUTSIDE", "Outside"),
+                new Finding(60, 2, "INVALID_DISPLAY", "Invalid display line"),
+                new Finding(0, 2, "INVALID_SOURCE", "Invalid source line")));
 
         List<ParserNotice> notices = parser.parse(document, SyntaxConstants.SYNTAX_STYLE_JAVA).getNotices();
         assertEquals(5, notices.size());
@@ -58,6 +60,23 @@ class SpotBugsParserTest {
 
         parser.setFindings(List.of());
         assertTrue(parser.parse(document, SyntaxConstants.SYNTAX_STYLE_JAVA).getNotices().isEmpty());
+    }
+
+    @Test
+    void noticeIdentityIncludesTheFindingAndTheDisplayedLocation() {
+        SpotBugsParser parser = new SpotBugsParser(Map::of);
+        Finding finding = new Finding(10, 2, "HIGH", "High");
+        var first = new SpotBugsParser.Notice(parser, finding, 2, 2);
+        var duplicate = new SpotBugsParser.Notice(parser, new Finding(10, 2, "HIGH", "High"), 2, 2);
+        var differentFinding = new SpotBugsParser.Notice(parser, new Finding(20, 2, "HIGH", "High"), 2, 2);
+        var differentLocation = new SpotBugsParser.Notice(parser, finding, 3, 4);
+
+        assertTrue(first.equals(first));
+        assertEquals(first, duplicate);
+        assertEquals(first.hashCode(), duplicate.hashCode());
+        assertNotEquals(first, differentFinding);
+        assertNotEquals(first, differentLocation);
+        assertFalse(first.equals(null));
     }
 
     @Test
