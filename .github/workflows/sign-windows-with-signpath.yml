@@ -141,14 +141,14 @@ jobs:
             throw "No application executable 'jd-gui-duo.exe' was found in assembler\target\windows."
           }
 
-          $archive = Get-ChildItem (Join-Path $sourceRoot 'assembler\target') -Filter 'jd-gui-duo-windows-*.zip' | Select-Object -First 1
-          if ($null -eq $archive) {
-            throw "No Windows archive matching jd-gui-duo-windows-*.zip was found in assembler\target."
+          $archive = Join-Path $sourceRoot "assembler\target\jd-gui-duo-windows-$version.zip"
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+            throw "Windows archive not found at '$archive'."
           }
 
           "version=$version" >> $env:GITHUB_OUTPUT
           "app_executable=$($appExecutable.FullName)" >> $env:GITHUB_OUTPUT
-          "windows_archive=$($archive.FullName)" >> $env:GITHUB_OUTPUT
+          "windows_archive=$archive" >> $env:GITHUB_OUTPUT
 
       - name: Validate release signing ref
         if: ${{ github.event.inputs.signing_policy_slug == 'release-signing' }}
