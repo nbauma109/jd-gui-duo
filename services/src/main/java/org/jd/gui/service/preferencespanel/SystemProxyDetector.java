@@ -68,7 +68,8 @@ final class SystemProxyDetector {
         try {
             // Common environment syntax includes both http://host:port and host:port.
             URI uri = URI.create(value.contains("://") ? value : "http://" + value);
-            return isPlainHttpProxy(uri) ? valid(uri.getHost(), uri.getPort() == -1 ? 80 : uri.getPort()) : null;
+            int port = uri.getPort() == -1 ? 80 : uri.getPort();
+            return isPlainHttpProxy(uri) ? valid(uri.getHost(), port) : null;
         } catch (IllegalArgumentException _) {
             return null;
         }

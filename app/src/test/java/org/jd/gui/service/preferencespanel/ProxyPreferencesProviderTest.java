@@ -20,8 +20,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.JButton;
 import javax.swing.JTextField;
@@ -209,14 +209,12 @@ class ProxyPreferencesProviderTest {
     /** Clicks Detect and waits for the background detection to give the button back. */
     private static void detect(ProxyPreferencesProvider panel) throws Exception {
         JButton button = PanelSupport.button(panel, "Detect");
-        SwingUtilities.invokeAndWait(button::doClick);
-        AtomicBoolean done = new AtomicBoolean();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!done.get() && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-            SwingUtilities.invokeAndWait(() -> done.set(button.isEnabled()));
-        }
-        assertThat(done).isTrue();
+        CountDownLatch enabledAgain = new CountDownLatch(1);
+        SwingUtilities.invokeAndWait(() -> {
+            button.doClick(); // disables the button until the detection is done, on this same thread
+            button.addPropertyChangeListener("enabled", _ -> enabledAgain.countDown());
+        });
+        assertThat(enabledAgain.await(10, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
