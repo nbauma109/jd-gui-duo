@@ -61,12 +61,8 @@
       <artifactId>proxy-vole</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.eclipse</groupId>
+      <groupId>org.eclipse.yasson</groupId>
       <artifactId>yasson</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.glassfish</groupId>
-      <artifactId>jakarta.json</artifactId>
     </dependency>
     <dependency>
       <groupId>com.fifesoft</groupId>
@@ -75,6 +71,13 @@
     <dependency>
       <groupId>com.github.spotbugs</groupId>
       <artifactId>spotbugs</artifactId>
+      <exclusions>
+        <!-- SpotBugs uses SLF4J; the application supplies its logging provider. -->
+        <exclusion>
+          <groupId>org.apache.logging.log4j</groupId>
+          <artifactId>log4j-core</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.apache.bcel</groupId>
@@ -83,10 +86,16 @@
     <dependency>
       <groupId>io.github.nbauma109</groupId>
       <artifactId>transformer-api</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>com.beust</groupId>
+          <artifactId>jcommander</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>de.femtopedia.dex2jar</groupId>
-      <artifactId>dex-tools</artifactId>
+      <artifactId>dex-translator</artifactId>
       <exclusions>
         <exclusion>
           <groupId>de.femtopedia.dex2jar</groupId>
@@ -179,6 +188,12 @@
       <groupId>com.github.nbauma109</groupId>
       <artifactId>jd-gui-duo-api</artifactId>
       <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>de.femtopedia.dex2jar</groupId>
+      <artifactId>dex-writer</artifactId>
+      <version>${dex2jar.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
