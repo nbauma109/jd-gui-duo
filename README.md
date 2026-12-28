@@ -46,15 +46,16 @@ JD-Core v0 and v1 are 2 different decompilers rather than 2 different versions o
 
 This project is built on top of original [JD-GUI](https://github.com/java-decompiler/jd-gui) written by [Emmanuel Dupuy](https://github.com/emmanue1).
 
-The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109/jd-gui-duo) (identifiable with rocket logo) and the download buttons below retrieve the distributions directly from Jitpack servers :
+The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109/jd-gui-duo) (identifiable with rocket logo) and the portable download links below retrieve the distributions directly from JitPack servers (the Windows installer is hosted on GitHub):
 
 <a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-windows.tar.xz?" target="_blank">
   <img
     src="assets/badges/jitpack-download-windows.svg"
     width="200"
     height="56"
-    alt="Download Windows archive">
+    alt="Download Windows x64 portable archive">
 </a>
+<a href="https://github.com/nbauma109/jd-gui-duo/releases/download/2.0.119/jd-gui-duo-windows-2.0.119-setup.exe" target="_blank">Windows x64 installer (Inno Setup)</a>
 <br>
 <a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-linux.tar.xz?" target="_blank">
   <img
@@ -63,6 +64,7 @@ The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109
     height="56"
     alt="Download Linux x64 archive">
 </a>
+<a id="download-linux-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank">Linux ARM64 (AArch64, from 2.0.120)</a>
 <br>
 <a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-macos.tar.xz?" target="_blank">
   <img
@@ -71,8 +73,9 @@ The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109
     height="56"
     alt="Download macOS x64 archive">
 </a>
+<a id="download-macos-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank">macOS ARM64 (Apple Silicon, from 2.0.120)</a>
 
-The Linux and macOS buttons above download the x64 builds. Native ARM64 builds (Linux AArch64 and Apple Silicon macOS) are provided from version 2.0.120 in the [GitHub release assets](https://github.com/nbauma109/jd-gui-duo/releases) as `jd-gui-duo-linux-arm64-<version>.zip` and `jd-gui-duo-macos-arm64-<version>.zip`. The JitPack classifiers are `linux-arm64` and `macos-arm64`.
+The download badges are for x64. Native ARM64 downloads are available from version 2.0.120. The JitPack classifiers are `linux-arm64` and `macos-arm64`.
 
 Windows users can also install with WinGet:
 

@@ -30,17 +30,31 @@ jobs:
           TAG=$(git describe --tags --abbrev=0)
           VERSION=${TAG#v}
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: Update download links
         run: |
           OWNER=${{ steps.repo.outputs.owner }}
           REPO=${{ steps.repo.outputs.repo }}
           VERSION=${{ steps.version.outputs.version }}
+          TAG=${{ steps.version.outputs.tag }}
 
           update_file() {
             FILE="$1"
             sed -E -i \
-              "s#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/[0-9]+\.[0-9]+\.[0-9]+/${REPO}-[0-9]+\.[0-9]+\.[0-9]+-(windows|linux|macos)\.(tar\.xz|zip)#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}-\1.zip#g" \
+              "s#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/[0-9]+\.[0-9]+\.[0-9]+/${REPO}-[0-9]+\.[0-9]+\.[0-9]+-(windows|linux(-arm64)?|macos(-arm64)?)\.(tar\.xz|zip)#https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}-\1.zip#g" \
+              "$FILE"
+
+            # Before the first ARM64 release, these links lead to the releases page.
+            # Activate the direct JitPack downloads when the new release is tagged.
+            for PLATFORM in linux-arm64 macos-arm64; do
+              sed -E -i \
+                "s#(id=\"download-${PLATFORM}\" href=\")https://github.com/${OWNER}/${REPO}/releases\"#\1https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}-${PLATFORM}.zip?\"#g" \
+                "$FILE"
+            done
+
+            sed -E -i \
+              "s#https://github.com/${OWNER}/${REPO}/releases/download/v?[0-9]+\.[0-9]+\.[0-9]+/${REPO}-windows-[0-9]+\.[0-9]+\.[0-9]+-setup\.exe#https://github.com/${OWNER}/${REPO}/releases/download/${TAG}/${REPO}-windows-${VERSION}-setup.exe#g" \
               "$FILE"
           }
 
