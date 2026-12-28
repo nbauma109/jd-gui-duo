@@ -18,11 +18,10 @@
 package org.jd.gui.service.preferencespanel;
 
 import org.jd.gui.security.SecureSession;
+import org.jd.gui.service.preferencespanel.SystemProxyDetector.DetectedProxy;
 import org.jd.gui.service.preferencespanel.secure.SecurePreferences;
 import org.jd.gui.spi.SecuredPreferencesPanel;
 import org.jd.gui.util.ImageUtil;
-
-import com.github.markusbernhardt.proxy.ProxySearch;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -32,13 +31,8 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.net.InetSocketAddress;
-import java.net.Proxy;
-import java.net.ProxySelector;
-import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 import javax.swing.JButton;
@@ -65,10 +59,9 @@ import javax.swing.event.DocumentListener;
  * - We use a plain text field for the port so that we can clear it and treat it as optional.
  * - We validate the port only when it is provided, and we allow it to be empty.
  *
- * New behavior with proxy-vole:
- * - If proxy fields are empty when we load preferences, we can detect system proxy
- *   settings with proxy-vole and use those as defaults. We do not overwrite values
- *   that the user has already provided.
+ * Proxy detection:
+ * - Detect uses the JDK system proxy selector and environment settings.
+ *   We do not overwrite values that the user has already provided.
  * - We only pre-fill Host and Port. We do not try to infer credentials from the system.
  *
  * Validation rules:
@@ -85,9 +78,6 @@ import javax.swing.event.DocumentListener;
 public final class ProxyPreferencesProvider extends JPanel implements SecuredPreferencesPanel, ActionListener, DocumentListener {
 
     private static final long serialVersionUID = 1L;
-
-    /** The address that the system proxy is looked up for. */
-    private static final String DETECTION_URL = "http://www.google.com";
 
     // Preference keys
     public static final String PROXY_HOST = "ProxyPreferencesProvider.proxy.host";
@@ -151,7 +141,7 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         form.add(hostField, gc);
         gc.gridx = col++;
         form.add(new JLabel("Port:"), gc);
-        gc.gridx = col++;
+        gc.gridx = col;
         form.add(portField, gc);
 
         // Row 1: username, password
@@ -163,7 +153,7 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         form.add(userField, gc);
         gc.gridx = col++;
         form.add(new JLabel("Password:"), gc);
-        gc.gridx = col++;
+        gc.gridx = col;
         form.add(passField, gc);
 
         add(form, BorderLayout.CENTER);
@@ -346,7 +336,7 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         }
     }
 
-    // --- Detect with proxy-vole (background) --- //
+    // --- Detect system proxy (background) --- //
 
     /**
      * We run proxy detection in a SwingWorker, with a ProgressMonitor
@@ -379,40 +369,12 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
             protected DetectedProxy doInBackground() {
                 setProgress(5);
                 try {
-                    ProxySearch proxySearch = ProxySearch.getDefaultProxySearch();
-                    ProxySelector selector = proxySearch.getProxySelector();
-                    if (selector == null) {
-                        return null;
-                    }
-
-                    URI uri = new URI(DETECTION_URL);
-                    List<Proxy> proxies = selector.select(uri);
-                    if (proxies == null || proxies.isEmpty()) {
-                        return null;
-                    }
-
-                    for (Proxy proxy : proxies) {
-                        if (isCancelled()) {
-                            return null;
-                        }
-                        if (Proxy.Type.HTTP.equals(proxy.type()) && proxy.address() instanceof InetSocketAddress addr) {
-                            String host = addr.getHostString();
-                            int port = addr.getPort();
-                            if (host != null && !host.trim().isEmpty() && port > 0) {
-                                DetectedProxy detected = new DetectedProxy();
-                                detected.host = host;
-                                detected.port = String.valueOf(port);
-                                setProgress(90);
-                                return detected;
-                            }
-                        }
-                    }
+                    return isCancelled() ? null : SystemProxyDetector.detect();
                 } catch (Exception _) {
-                    // We return null when detection fails
+                    return null; // Detection is best effort
                 } finally {
                     setProgress(100);
                 }
-                return null;
             }
 
             @Override
@@ -424,10 +386,10 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
                         if (detected != null) {
                             // Only overwrite empty fields
                             if (!hasText(hostField.getText())) {
-                                hostField.setText(detected.host);
+                                hostField.setText(detected.host());
                             }
                             if (!hasText(portField.getText())) {
-                                portField.setText(detected.port);
+                                portField.setText(String.valueOf(detected.port()));
                             }
                         }
                     }
@@ -454,11 +416,6 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         });
 
         worker.execute();
-    }
-
-    private static final class DetectedProxy {
-        String host;
-        String port;
     }
 
     // --- Helpers --- //

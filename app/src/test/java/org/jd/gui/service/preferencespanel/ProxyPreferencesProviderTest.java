@@ -14,12 +14,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.awt.Color;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import javax.swing.JButton;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -176,6 +182,39 @@ class ProxyPreferencesProviderTest {
         PanelSupport.click(PanelSupport.button(panel, "Clear")); // a click
 
         assertThat(notified).isNotEmpty().hasSizeGreaterThanOrEqualTo(2).allSatisfy(source -> assertThat(source).isSameAs(panel));
+    }
+
+    @Test
+    void detectFillsOnlyTheEmptyFields() throws Exception {
+        ProxySelector previous = ProxySelector.getDefault();
+        ProxySelector.setDefault(ProxySelector.of(InetSocketAddress.createUnresolved("system.example.com", 3128)));
+        try {
+            ProxyPreferencesProvider panel = panel();
+            port(panel).setText("8080");
+
+            detect(panel);
+            assertThat(host(panel).getText()).isEqualTo("system.example.com");
+            assertThat(port(panel).getText()).isEqualTo("8080"); // what the user typed is kept
+
+            port(panel).setText("");
+            host(panel).setText("proxy.example.com");
+            detect(panel);
+            assertThat(host(panel).getText()).isEqualTo("proxy.example.com");
+            assertThat(port(panel).getText()).isEqualTo("3128");
+        } finally {
+            ProxySelector.setDefault(previous);
+        }
+    }
+
+    /** Clicks Detect and waits for the background detection to give the button back. */
+    private static void detect(ProxyPreferencesProvider panel) throws Exception {
+        JButton button = PanelSupport.button(panel, "Detect");
+        CountDownLatch enabledAgain = new CountDownLatch(1);
+        SwingUtilities.invokeAndWait(() -> {
+            button.doClick(); // disables the button until the detection is done, on this same thread
+            button.addPropertyChangeListener("enabled", _ -> enabledAgain.countDown());
+        });
+        assertThat(enabledAgain.await(10, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
