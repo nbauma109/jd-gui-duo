@@ -96,4 +96,85 @@ class RemoveUnnecessaryCastsTest {
 
         assertThat(process(source)).isEqualTo(source);
     }
+
+    @Test
+    void nestedCastsAreRemovedWithoutOverlappingEdits() {
+        String source = """
+                package demo;
+                public class Casts {
+                    String go(String s) {
+                        return (String) ((String) s);
+                    }
+                }
+                """;
+        assertThat(process(source)).doesNotContain("(String)").contains("return");
+    }
+
+    @Test
+    void preservesOperatorPrecedenceAndNecessaryNumericCasts() {
+        String source = """
+                package demo;
+                public class Casts {
+                    int go(int a, int b, long l) {
+                        return (int) (a + b) * 2 + (int) l;
+                    }
+                }
+                """;
+        assertThat(process(source)).contains("(a + b) * 2", "(int) l").doesNotContain("(int) (a + b)");
+    }
+
+    @Test
+    void aSignedOperandDoesNotMergeWithThePrecedingOperator() {
+        String source = """
+                package demo;
+                public class Casts {
+                    int go(int a, int b) {
+                        return a-(int)-b;
+                    }
+                }
+                """;
+        assertThat(process(source)).contains("return a-(-b);");
+    }
+
+    @Test
+    void theArgumentsOfAnEnumConstantAreCheckedAgainAfterEachRemoval() {
+        String source = """
+                package demo;
+                public enum Casts {
+                    FIRST((String) "a", (String) "b");
+
+                    Casts(String a, String b) {
+                    }
+                }
+                """;
+        assertThat(process(source)).contains("FIRST(\"a\", \"b\")");
+    }
+
+    @Test
+    void doesNotChangeOverloadResolutionByRemovingBothCasts() {
+        String source = """
+                package demo;
+                public class Casts {
+                    int choose(Object a, Object b) { return 1; }
+                    int choose(String a, String b) { return 2; }
+                    int go(String s) { return choose((Object) s, (Object) s); }
+                }
+                """;
+        String result = process(source);
+        // Either cast may be dropped, but not both: that would select the String overload.
+        assertThat(result).contains("(Object) s").doesNotContain("choose(s, s)");
+    }
+
+    @Test
+    void necessaryCastForOverloadIsKept() {
+        String source = """
+                package demo;
+                public class Casts {
+                    int choose(Object a) { return 1; }
+                    int choose(String a) { return 2; }
+                    int go(String s) { return choose((Object) s); }
+                }
+                """;
+        assertThat(process(source)).isEqualTo(source);
+    }
 }
