@@ -61,7 +61,7 @@ Portable archives are hosted on [JitPack](https://jitpack.io/p/nbauma109/jd-gui-
 <a id="download-macos-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS ARM64 (Apple Silicon) — from 2.0.120</a>
 </p>
 
-### Bleeding edge (`master-SNAPSHOT`)
+### Bleeding edge (Jitpack master-SNAPSHOT)
 
 Latest development build; may be unstable.
 
