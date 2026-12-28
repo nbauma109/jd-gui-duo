@@ -71,6 +71,13 @@
     <dependency>
       <groupId>com.github.spotbugs</groupId>
       <artifactId>spotbugs</artifactId>
+      <exclusions>
+        <!-- Saxon is used for XSLT HTML reports, not the in-memory bug collection we consume. -->
+        <exclusion>
+          <groupId>net.sf.saxon</groupId>
+          <artifactId>Saxon-HE</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.apache.bcel</groupId>
