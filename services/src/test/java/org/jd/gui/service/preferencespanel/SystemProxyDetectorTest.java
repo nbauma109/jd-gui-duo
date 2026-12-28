@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.jd.gui.service.preferencespanel.SystemProxyDetector.MAVEN_CENTRAL;
 
 class SystemProxyDetectorTest {
@@ -73,10 +74,38 @@ class SystemProxyDetectorTest {
     }
 
     @Test
+    void fallsBackToTheEnvironmentWhenTheSelectorGivesNoRoute() {
+        Map<String, String> env = Map.of("https_proxy", " ", "HTTPS_PROXY", "http://proxy.example:8080/");
+        var expected = new SystemProxyDetector.DetectedProxy("proxy.example", 8080);
+        ProxySelector failing = new ProxySelector() {
+            @Override
+            public List<Proxy> select(URI uri) {
+                throw new IllegalStateException("No system proxy support");
+            }
+
+            @Override
+            public void connectFailed(URI uri, SocketAddress address, IOException failure) {
+                throw new AssertionError("Detection must not connect to a proxy");
+            }
+        };
+
+        assertThat(detect(failing, env)).isEqualTo(expected);
+        assertThat(detect(selector(), env)).isEqualTo(expected);
+        assertThat(SystemProxyDetector.detect(null, env, " ", URI.create("https://search.maven.org:8443")))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void detectingFromTheRunningSystemDoesNotFail() {
+        assertThatCode(SystemProxyDetector::detect).doesNotThrowAnyException();
+    }
+
+    @Test
     void ignoresUnsupportedAndMalformedEnvironmentSettings() {
         for (String value : List.of("socks5://proxy.example:1080", "https://proxy.example:443",
                 "http://proxy.example:0", "http://proxy.example:65536", "http://", "not a proxy",
-                "http://proxy.example/pac", "http://proxy.example?query=1")) {
+                "http://proxy.example/pac", "http://proxy.example?query=1", "http://proxy.example#pac",
+                "http://" + "a".repeat(254) + ":80")) {
             assertThat(detect(null, Map.of("HTTPS_PROXY", value))).isNull();
         }
         assertThat(detect(null, Map.of())).isNull();

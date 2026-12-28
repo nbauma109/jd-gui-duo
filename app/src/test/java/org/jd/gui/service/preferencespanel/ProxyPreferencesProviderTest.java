@@ -14,12 +14,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.awt.Color;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.swing.JButton;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -176,6 +182,41 @@ class ProxyPreferencesProviderTest {
         PanelSupport.click(PanelSupport.button(panel, "Clear")); // a click
 
         assertThat(notified).isNotEmpty().hasSizeGreaterThanOrEqualTo(2).allSatisfy(source -> assertThat(source).isSameAs(panel));
+    }
+
+    @Test
+    void detectFillsOnlyTheEmptyFields() throws Exception {
+        ProxySelector previous = ProxySelector.getDefault();
+        ProxySelector.setDefault(ProxySelector.of(InetSocketAddress.createUnresolved("system.example.com", 3128)));
+        try {
+            ProxyPreferencesProvider panel = panel();
+            port(panel).setText("8080");
+
+            detect(panel);
+            assertThat(host(panel).getText()).isEqualTo("system.example.com");
+            assertThat(port(panel).getText()).isEqualTo("8080"); // what the user typed is kept
+
+            port(panel).setText("");
+            host(panel).setText("proxy.example.com");
+            detect(panel);
+            assertThat(host(panel).getText()).isEqualTo("proxy.example.com");
+            assertThat(port(panel).getText()).isEqualTo("3128");
+        } finally {
+            ProxySelector.setDefault(previous);
+        }
+    }
+
+    /** Clicks Detect and waits for the background detection to give the button back. */
+    private static void detect(ProxyPreferencesProvider panel) throws Exception {
+        JButton button = PanelSupport.button(panel, "Detect");
+        SwingUtilities.invokeAndWait(button::doClick);
+        AtomicBoolean done = new AtomicBoolean();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!done.get() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            SwingUtilities.invokeAndWait(() -> done.set(button.isEnabled()));
+        }
+        assertThat(done).isTrue();
     }
 
     @Test

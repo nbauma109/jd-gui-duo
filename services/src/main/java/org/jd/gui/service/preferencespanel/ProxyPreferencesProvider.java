@@ -141,7 +141,7 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         form.add(hostField, gc);
         gc.gridx = col++;
         form.add(new JLabel("Port:"), gc);
-        gc.gridx = col++;
+        gc.gridx = col;
         form.add(portField, gc);
 
         // Row 1: username, password
@@ -153,7 +153,7 @@ public final class ProxyPreferencesProvider extends JPanel implements SecuredPre
         form.add(userField, gc);
         gc.gridx = col++;
         form.add(new JLabel("Password:"), gc);
-        gc.gridx = col++;
+        gc.gridx = col;
         form.add(passField, gc);
 
         add(form, BorderLayout.CENTER);
