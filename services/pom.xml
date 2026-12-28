@@ -61,7 +61,7 @@
       <artifactId>proxy-vole</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.eclipse.yasson</groupId>
+      <groupId>org.eclipse</groupId>
       <artifactId>yasson</artifactId>
     </dependency>
     <dependency>
@@ -71,13 +71,6 @@
     <dependency>
       <groupId>com.github.spotbugs</groupId>
       <artifactId>spotbugs</artifactId>
-      <exclusions>
-        <!-- SpotBugs uses SLF4J; the application supplies its logging provider. -->
-        <exclusion>
-          <groupId>org.apache.logging.log4j</groupId>
-          <artifactId>log4j-core</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.apache.bcel</groupId>

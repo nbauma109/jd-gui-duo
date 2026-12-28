@@ -125,7 +125,7 @@
         <version>2.0.2</version>
       </dependency>
       <dependency>
-        <groupId>org.eclipse.yasson</groupId>
+        <groupId>org.eclipse</groupId>
         <artifactId>yasson</artifactId>
         <version>3.0.5</version>
       </dependency>
@@ -158,6 +158,13 @@
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs</artifactId>
         <version>4.10.5</version>
+        <exclusions>
+          <!-- SpotBugs uses SLF4J; the application supplies its logging provider. -->
+          <exclusion>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
       <!-- SpotBugs and jd-util share BCEL. Resolve one version across the reactor. -->
       <dependency>
