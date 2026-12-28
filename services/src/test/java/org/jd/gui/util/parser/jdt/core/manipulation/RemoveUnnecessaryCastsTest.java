@@ -124,6 +124,33 @@ class RemoveUnnecessaryCastsTest {
     }
 
     @Test
+    void aSignedOperandDoesNotMergeWithThePrecedingOperator() {
+        String source = """
+                package demo;
+                public class Casts {
+                    int go(int a, int b) {
+                        return a-(int)-b;
+                    }
+                }
+                """;
+        assertThat(process(source)).contains("return a-(-b);");
+    }
+
+    @Test
+    void theArgumentsOfAnEnumConstantAreCheckedAgainAfterEachRemoval() {
+        String source = """
+                package demo;
+                public enum Casts {
+                    FIRST((String) "a", (String) "b");
+
+                    Casts(String a, String b) {
+                    }
+                }
+                """;
+        assertThat(process(source)).contains("FIRST(\"a\", \"b\")");
+    }
+
+    @Test
     void doesNotChangeOverloadResolutionByRemovingBothCasts() {
         String source = """
                 package demo;
