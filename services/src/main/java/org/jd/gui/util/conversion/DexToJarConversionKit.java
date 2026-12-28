@@ -11,7 +11,7 @@ package org.jd.gui.util.conversion;
 import com.googlecode.d2j.dex.Dex2jar;
 import com.googlecode.d2j.reader.BaseDexFileReader;
 import com.googlecode.d2j.reader.MultiDexFileReader;
-import com.googlecode.dex2jar.tools.BaksmaliBaseDexExceptionHandler;
+import com.googlecode.d2j.dex.BaseDexExceptionHandler;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -49,7 +49,7 @@ public final class DexToJarConversionKit {
     private static Map<String, byte[]> convert(File sourceFile) throws IOException {
         byte[] bytes = Files.readAllBytes(sourceFile.toPath());
         BaseDexFileReader reader = MultiDexFileReader.open(bytes);
-        BaksmaliBaseDexExceptionHandler exceptionHandler = new BaksmaliBaseDexExceptionHandler();
+        BaseDexExceptionHandler exceptionHandler = new BaseDexExceptionHandler();
         ByteArrayOutputStream translatedClasses = new ByteArrayOutputStream();
 
         Dex2jar.from(reader)
