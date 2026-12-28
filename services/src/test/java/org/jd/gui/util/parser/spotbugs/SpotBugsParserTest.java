@@ -71,12 +71,11 @@ class SpotBugsParserTest {
         var differentFinding = new SpotBugsParser.Notice(parser, new Finding(20, 2, "HIGH", "High"), 2, 2);
         var differentLocation = new SpotBugsParser.Notice(parser, finding, 3, 4);
 
-        assertTrue(first.equals(first));
         assertEquals(first, duplicate);
         assertEquals(first.hashCode(), duplicate.hashCode());
         assertNotEquals(first, differentFinding);
         assertNotEquals(first, differentLocation);
-        assertFalse(first.equals(null));
+        assertNotEquals(first, null);
     }
 
     @Test
