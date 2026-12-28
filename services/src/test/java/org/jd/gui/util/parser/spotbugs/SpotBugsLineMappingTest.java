@@ -16,7 +16,6 @@ import org.fife.ui.rsyntaxtextarea.parser.ParserNotice;
 import org.jd.gui.util.decompiler.DisplayDecompilation;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import jd.core.DecompilationResult;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -88,7 +87,7 @@ class SpotBugsLineMappingTest {
             var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, aligned);
             Map<Integer, Integer> mapping = DisplayDecompilation.isParserRealignmentRequired(engine, aligned)
                     ? SpotBugsLineMapping.realignedLines(result.getDecompiledOutput())
-                    : SpotBugsLineMapping.recordedLines(result);
+                    : result.getLineNumbers();
             RSyntaxDocument document = new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_JAVA);
             // RSyntaxTextArea's tokenizer rejects the carriage returns that some engines emit on Windows.
             document.insertString(0, result.getDecompiledOutput().replace("\r\n", "\n"), null);
@@ -123,7 +122,7 @@ class SpotBugsLineMappingTest {
                 "--release", "8", "-g", "-d", directory.toString(), file.toString()));
 
         List<SpotBugsAnalyzer.Finding> nested = SpotBugsAnalyzer.analyze(Files.readAllBytes(directory.resolve("Outer.class")),
-                List.of(Files.readAllBytes(directory.resolve("Outer$Inner.class"))), null);
+                List.of(Files.readAllBytes(directory.resolve("Outer$Inner.class"))), directory);
 
         assertTrue(nested.stream().anyMatch(f -> f.type().equals("RV_ABSOLUTE_VALUE_OF_HASHCODE") && f.sourceLine() == 4),
                 nested.toString());
@@ -132,29 +131,17 @@ class SpotBugsLineMappingTest {
     @Test
     void theClassPathOfAClassIsItsArchiveOrItsRootDirectory() throws Exception {
         Path archive = Files.createFile(directory.resolve("classpath.jar"));
+        Path zip = Files.createFile(directory.resolve("classpath.zip"));
         Path exploded = directory.resolve("demo/Buggy.class");
 
         assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(directory.toUri(), "demo/Buggy"));
         assertEquals(archive, SpotBugsAnalyzer.auxiliaryPath(archive.toUri(), "demo/Buggy"));
+        assertEquals(zip, SpotBugsAnalyzer.auxiliaryPath(zip.toUri(), "demo/Buggy"));
+        assertNull(SpotBugsAnalyzer.auxiliaryPath(java.net.URI.create("file://host/demo/Buggy.class"), "demo/Buggy"));
         assertEquals(directory, SpotBugsAnalyzer.auxiliaryPath(exploded.toUri(), "demo/Buggy"));
         assertNull(SpotBugsAnalyzer.auxiliaryPath(directory.resolve("Other.class").toUri(), "demo/Buggy"));
         assertNull(SpotBugsAnalyzer.auxiliaryPath(java.net.URI.create("http://host/a.jar"), "demo/Buggy"));
         assertNull(SpotBugsAnalyzer.auxiliaryPath(null, "demo/Buggy"));
-    }
-
-    @Test
-    void rejectsSyntheticIdentityMapsButKeepsExplicitAlignedRows() {
-        DecompilationResult result = new DecompilationResult();
-        result.setDecompiledOutput("class Buggy {\n    void run() {}\n}\n");
-        for (int line = 1; line <= 4; line++) {
-            result.putLineNumber(line, line);
-        }
-        assertTrue(SpotBugsLineMapping.recordedLines(result).isEmpty());
-
-        DecompilationResult sparse = new DecompilationResult();
-        sparse.setDecompiledOutput(result.getDecompiledOutput());
-        sparse.putLineNumber(2, 2);
-        assertEquals(Map.of(2, 2), SpotBugsLineMapping.recordedLines(sparse));
     }
 
     @Test
@@ -172,7 +159,7 @@ class SpotBugsLineMappingTest {
         var result = DisplayDecompilation.decompileForDisplay(loader, NAME, preferences, engine, false);
         // nothing to patch here, whether "Method Patching" is on or off
         assertEquals(unpatched.getDecompiledOutput(), result.getDecompiledOutput());
-        assertTrue(SpotBugsLineMapping.recordedLines(result).isEmpty());
+        assertTrue(result.getLineNumbers().isEmpty());
     }
 
     private static boolean isClass(String name) {

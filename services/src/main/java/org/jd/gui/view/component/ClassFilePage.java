@@ -260,10 +260,9 @@ public class ClassFilePage extends TypePage implements BreakpointCapablePage {
                     setLineNumber(textAreaLineNumber, sourceLineNumber);
                 }
             }
-            // Transformer API 5.0.4 still returns a synthetic identity map when metadata is absent.
             spotBugsLineNumbers.clear();
             if (!parserRealignmentRequired && !removeUnnecessaryCasts) {
-                spotBugsLineNumbers.putAll(SpotBugsLineMapping.recordedLines(decompilationResult));
+                spotBugsLineNumbers.putAll(decompilationResult.getLineNumbers());
             }
             if (parserRealignmentRequired || hyperlinks.isEmpty() || removeUnnecessaryCasts) {
                 /*
