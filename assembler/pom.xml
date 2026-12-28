@@ -17,6 +17,7 @@
     <jre.windows.version>25.0.5</jre.windows.version>
     <jre.linux.version>25.0.5</jre.linux.version>
     <jre.macos.version>25.0.4.1</jre.macos.version>
+    <jre.macos.arm64.version>25.0.5.1</jre.macos.arm64.version>
     <app.icon.path>../app/src/main/resources/org/jd/gui/images/JDGUI.icns</app.icon.path>
   </properties>
 
@@ -76,6 +77,19 @@
             </configuration>
           </execution>
           <execution>
+            <id>download-jre-linux-arm64</id>
+            <phase>package</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.linux.version}-linux-arm64.zip</url>
+              <unpack>true</unpack>
+              <outputDirectory>${project.build.directory}/linux-arm64/jre</outputDirectory>
+              <sha256>1e1c172ce6557e404d32b6f3f6c907504c1539edb3f0b2bd8e1f448d65fc4c0a</sha256>
+            </configuration>
+          </execution>
+          <execution>
             <id>download-jre-macos</id>
             <phase>package</phase>
             <goals>
@@ -86,6 +100,19 @@
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/macos/jre</outputDirectory>
               <sha256>56cc0f2e000e2d2623237d5897d9eb139cad3f0a15d8738b9feeac7dc96d3484</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>download-jre-macos-arm64</id>
+            <phase>package</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.macos.arm64.version}-macos-arm64.zip</url>
+              <unpack>true</unpack>
+              <outputDirectory>${project.build.directory}/macos-arm64/jre</outputDirectory>
+              <sha256>e85774db9ea9543b0b5e0c945a203800871da38433c01c7a1e7a66015bb77b27</sha256>
             </configuration>
           </execution>
         </executions>
@@ -137,29 +164,30 @@
             </goals>
             <configuration>
               <target>
-                <property name="app.dir" value="${project.build.directory}/macos/jd-gui-duo.app" />
+                <macrodef name="build-macos-bundle">
+                  <attribute name="app.dir" />
+                  <attribute name="runtime.dir" />
+                  <sequential>
+                    <mkdir dir="@{app.dir}/Contents/MacOS" />
+                    <mkdir dir="@{app.dir}/Contents/Resources" />
+                    <mkdir dir="@{app.dir}/Contents/lib" />
+                    <mkdir dir="@{app.dir}/Contents/runtime" />
 
-                <mkdir dir="${app.dir}/Contents/MacOS" />
-                <mkdir dir="${app.dir}/Contents/Resources" />
-                <mkdir dir="${app.dir}/Contents/lib" />
-                <mkdir dir="${app.dir}/Contents/runtime" />
+                    <!-- icon -->
+                    <copy file="${app.icon.path}" tofile="@{app.dir}/Contents/Resources/JDGUI.icns" overwrite="true" />
 
-                <!-- icon -->
-                <copy file="${app.icon.path}" tofile="${app.dir}/Contents/Resources/JDGUI.icns" overwrite="true" />
+                    <!-- JRE into app -->
+                    <copy todir="@{app.dir}/Contents/runtime">
+                      <fileset dir="@{runtime.dir}" />
+                    </copy>
 
-                <!-- JRE into app -->
-                <copy todir="${app.dir}/Contents/runtime">
-                  <fileset dir="${project.build.directory}/macos/jre" />
-                </copy>
+                    <!-- libraries -->
+                    <copy todir="@{app.dir}/Contents/lib">
+                      <fileset dir="${project.build.directory}/lib" />
+                    </copy>
 
-                <!-- libraries -->
-                <copy todir="${app.dir}/Contents/lib">
-                  <fileset dir="${project.build.directory}/lib" />
-                </copy>
-
-                <!-- Info.plist -->
-                <echo file="${app.dir}/Contents/Info.plist"><![CDATA[
-<?xml version="1.0" encoding="UTF-8"?>
+                    <!-- Info.plist -->
+                    <echo file="@{app.dir}/Contents/Info.plist"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>JD-GUI Duo</string>
@@ -193,9 +221,8 @@
 </dict></plist>
 ]]></echo>
 
-                <!-- native launcher -->
-                <echo file="${app.dir}/Contents/MacOS/jd-gui-duo"><![CDATA[
-#!/usr/bin/env bash
+                    <!-- native launcher -->
+                    <echo file="@{app.dir}/Contents/MacOS/jd-gui-duo"><![CDATA[#!/usr/bin/env bash
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 JRE="$APP_DIR/runtime"
 JAVA="$JRE/bin/java"
@@ -209,7 +236,11 @@ exec "$JAVA" -ea \
   -cp "$LIB/jd-gui-duo-app-${project.version}.jar:$LIB/*" \
   ${main.class} "$@"
 ]]></echo>
-                <chmod file="${app.dir}/Contents/MacOS/jd-gui-duo" perm="0755" />
+                    <chmod file="@{app.dir}/Contents/MacOS/jd-gui-duo" perm="0755" />
+                  </sequential>
+                </macrodef>
+                <build-macos-bundle app.dir="${project.build.directory}/macos/jd-gui-duo.app" runtime.dir="${project.build.directory}/macos/jre" />
+                <build-macos-bundle app.dir="${project.build.directory}/macos-arm64/jd-gui-duo.app" runtime.dir="${project.build.directory}/macos-arm64/jre" />
               </target>
             </configuration>
           </execution>
@@ -250,6 +281,21 @@ exec "$JAVA" -ea \
             </configuration>
           </execution>
           <execution>
+            <id>assemble-linux-arm64</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+            <configuration>
+              <attach>false</attach>
+              <appendAssemblyId>false</appendAssemblyId>
+              <finalName>jd-gui-duo-linux-arm64-${project.version}</finalName>
+              <descriptors>
+                <descriptor>assembly-linux-arm64.xml</descriptor>
+              </descriptors>
+            </configuration>
+          </execution>
+          <execution>
             <id>assemble-macos</id>
             <phase>package</phase>
             <goals>
@@ -261,6 +307,21 @@ exec "$JAVA" -ea \
               <finalName>jd-gui-duo-macos-${project.version}</finalName>
               <descriptors>
                 <descriptor>assembly-macos.xml</descriptor>
+              </descriptors>
+            </configuration>
+          </execution>
+          <execution>
+            <id>assemble-macos-arm64</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+            <configuration>
+              <attach>false</attach>
+              <appendAssemblyId>false</appendAssemblyId>
+              <finalName>jd-gui-duo-macos-arm64-${project.version}</finalName>
+              <descriptors>
+                <descriptor>assembly-macos-arm64.xml</descriptor>
               </descriptors>
             </configuration>
           </execution>
@@ -279,19 +340,29 @@ exec "$JAVA" -ea \
             <configuration>
               <artifacts>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>windows</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>linux</classifier>
                 </artifact>
                 <artifact>
-                  <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.tar.xz</file>
-                  <type>tar.xz</type>
+                  <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.zip</file>
+                  <type>zip</type>
+                  <classifier>linux-arm64</classifier>
+                </artifact>
+                <artifact>
+                  <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.zip</file>
+                  <type>zip</type>
                   <classifier>macos</classifier>
+                </artifact>
+                <artifact>
+                  <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.zip</file>
+                  <type>zip</type>
+                  <classifier>macos-arm64</classifier>
                 </artifact>
               </artifacts>
             </configuration>
@@ -307,48 +378,78 @@ exec "$JAVA" -ea \
             <phase>none</phase>
           </execution>
           <execution>
-            <id>install-windows-tar.xz</id>
+            <id>install-windows-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-windows-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>windows</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-linux-tar.xz</id>
+            <id>install-linux-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-linux-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>linux</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
           <execution>
-            <id>install-macos-tar.xz</id>
+            <id>install-linux-arm64-zip</id>
             <phase>install</phase>
             <goals>
               <goal>install-file</goal>
             </goals>
             <configuration>
-              <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.tar.xz</file>
+              <file>${project.build.directory}/jd-gui-duo-linux-arm64-${project.version}.zip</file>
+              <groupId>${project.groupId}</groupId>
+              <artifactId>${project.artifactId}</artifactId>
+              <version>${project.version}</version>
+              <classifier>linux-arm64</classifier>
+              <packaging>zip</packaging>
+            </configuration>
+          </execution>
+          <execution>
+            <id>install-macos-zip</id>
+            <phase>install</phase>
+            <goals>
+              <goal>install-file</goal>
+            </goals>
+            <configuration>
+              <file>${project.build.directory}/jd-gui-duo-macos-${project.version}.zip</file>
               <groupId>${project.groupId}</groupId>
               <artifactId>${project.artifactId}</artifactId>
               <version>${project.version}</version>
               <classifier>macos</classifier>
-              <packaging>tar.xz</packaging>
+              <packaging>zip</packaging>
+            </configuration>
+          </execution>
+          <execution>
+            <id>install-macos-arm64-zip</id>
+            <phase>install</phase>
+            <goals>
+              <goal>install-file</goal>
+            </goals>
+            <configuration>
+              <file>${project.build.directory}/jd-gui-duo-macos-arm64-${project.version}.zip</file>
+              <groupId>${project.groupId}</groupId>
+              <artifactId>${project.artifactId}</artifactId>
+              <version>${project.version}</version>
+              <classifier>macos-arm64</classifier>
+              <packaging>zip</packaging>
             </configuration>
           </execution>
         </executions>

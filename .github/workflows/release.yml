@@ -48,13 +48,13 @@ jobs:
     - name: Build Windows installer
       shell: pwsh
       run: |
-        $archive = Get-ChildItem assembler\target -Filter *windows*.tar.xz | Select-Object -First 1
-        if ($null -eq $archive) {
-          throw "No Windows archive matching *windows*.tar.xz was found in assembler\\target."
+        $archive = "assembler\target\jd-gui-duo-windows-${{ steps.release.outputs.value }}.zip"
+        if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+          throw "Windows archive not found at '$archive'."
         }
 
         .\packaging\windows\build-installer.ps1 `
-          -InputArchive $archive.FullName `
+          -InputArchive $archive `
           -OutputInstaller "assembler\target\jd-gui-duo-windows-${{ steps.release.outputs.value }}-setup.exe" `
           -AppVersion "${{ steps.release.outputs.value }}"
     - name: Create release
@@ -64,8 +64,12 @@ jobs:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
         files: |
-          **/jd-*.tar.xz
-          **/jd-gui-duo-windows-*-setup.exe
+          assembler/target/jd-gui-duo-windows-${{ steps.release.outputs.value }}.zip
+          assembler/target/jd-gui-duo-linux-${{ steps.release.outputs.value }}.zip
+          assembler/target/jd-gui-duo-linux-arm64-${{ steps.release.outputs.value }}.zip
+          assembler/target/jd-gui-duo-macos-${{ steps.release.outputs.value }}.zip
+          assembler/target/jd-gui-duo-macos-arm64-${{ steps.release.outputs.value }}.zip
+          assembler/target/jd-gui-duo-windows-${{ steps.release.outputs.value }}-setup.exe
     # A release made with the token of a workflow starts no workflow, but a dispatch made with it does.
     - name: Trigger downstream workflows
       shell: pwsh

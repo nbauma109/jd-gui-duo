@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Smoke-tests the packaged macOS application bundle: unpacks the tar.xz into a folder whose name contains
+# Smoke-tests the packaged macOS application bundle: unpacks the zip into a folder whose name contains
 # spaces, validates the bundle (Info.plist, launcher, runtime), starts it on a jar through LaunchServices
 # (like Finder does) and checks that it shows a window.
-# Usage: test-packaged.sh <jd-gui-duo-macos-*.tar.xz> <fixture.jar> [screenshot-dir]
+# Usage: test-packaged.sh <jd-gui-duo-macos-*.zip> <fixture.jar> [screenshot-dir] [--validate-only]
 set -euo pipefail
 archive="$(realpath "$1")"
 fixture="$(realpath "$2")"
@@ -14,7 +14,7 @@ root="$work/folder with spaces"
 mkdir -p "$root"
 trap 'pkill -f "$root/jd-gui-duo.app" 2>/dev/null || true; rm -rf "$work"' EXIT
 
-tar -xJf "$archive" -C "$root"
+unzip -q "$archive" -d "$root"
 app="$root/jd-gui-duo.app"
 
 echo "--- bundle structure"
@@ -37,11 +37,13 @@ for extension in jar war ear aar jmod kar class; do
 done
 echo "$extensions" | grep -q "Alternate" || { echo "The document types should be an alternate handler (not take over as default)"; exit 1; }
 
-# The x64 runtime of the bundle needs Rosetta on Apple silicon
-if [ "$(uname -m)" = "arm64" ] && ! /usr/bin/pgrep -q oahd; then
-  echo "Rosetta is not running; the x64 bundle cannot be started on this machine"; exit 2
-fi
+# Require the native CPU architecture, even if Rosetta could execute an Intel runtime.
+[ "$(lipo -archs "$app/Contents/runtime/bin/java")" = "$(uname -m)" ] \
+  || { echo "The bundled runtime does not match the runner architecture"; exit 1; }
 "$app/Contents/runtime/bin/java" -version
+if [ "${4:-}" = "--validate-only" ]; then
+  exit 0
+fi
 
 config_opts="$("$(dirname "$0")/../test/isolated-config.sh" "$work/config")"
 

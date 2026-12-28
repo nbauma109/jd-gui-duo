@@ -81,7 +81,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           gh release download "${{ steps.release.outputs.tag }}" `
             --repo "${{ github.repository }}" `
-            --pattern "*windows*.tar.xz" `
+            --pattern "jd-gui-duo-windows-${{ steps.release.outputs.version }}.zip" `
             --dir dist
 
       - name: Install Inno Setup
@@ -99,9 +99,9 @@ jobs:
           $installerPath = Join-Path $PWD "dist\$assetName"
 
           if ("${{ steps.installer_asset.outputs.exists }}" -ne 'true') {
-            $archive = Get-ChildItem dist -Filter *.tar.xz | Select-Object -First 1
+            $archive = Get-ChildItem dist -Filter "jd-gui-duo-windows-${{ steps.release.outputs.version }}.zip" | Select-Object -First 1
             if ($null -eq $archive) {
-              throw "No Windows archive matching *windows*.tar.xz was found."
+              throw "No Windows archive matching jd-gui-duo-windows-${{ steps.release.outputs.version }}.zip was found."
             }
 
             .\packaging\windows\build-installer.ps1 `
