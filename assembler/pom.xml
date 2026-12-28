@@ -13,10 +13,10 @@
   <packaging>pom</packaging>
 
   <properties>
-    <jre.builder.version>5.2.0</jre.builder.version>
-    <jre.windows.version>25.0.5</jre.windows.version>
-    <jre.linux.version>25.0.5</jre.linux.version>
-    <jre.macos.version>25.0.4.1</jre.macos.version>
+    <jre.builder.version>5.3.2</jre.builder.version>
+    <jre.windows.version>25.0.5.1</jre.windows.version>
+    <jre.linux.version>25.0.5.1</jre.linux.version>
+    <jre.macos.version>25.0.5.1</jre.macos.version>
     <jre.macos.arm64.version>25.0.5.1</jre.macos.arm64.version>
     <app.icon.path>../app/src/main/resources/org/jd/gui/images/JDGUI.icns</app.icon.path>
   </properties>
@@ -60,7 +60,7 @@
               <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.windows.version}-windows-x64.zip</url>
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/windows/jre</outputDirectory>
-              <sha256>3d89410c614d79ed5d7df57cb795d5cb0474979e7de4b6e1f328f681fec66043</sha256>
+              <sha256>5e29bb69900d3c015e6ba78ea85ba4a99380b4fb43d91653c5226a7d9621920e</sha256>
             </configuration>
           </execution>
           <execution>
@@ -73,7 +73,7 @@
               <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.linux.version}-linux-x64.zip</url>
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/linux/jre</outputDirectory>
-              <sha256>08244cded68a3f47f4c4786da7c613deeea8c3483fd51788c6a13dae280a8f96</sha256>
+              <sha256>e91b12359f2448b9f7986413af5e14e25f7e7131759c7ea3fbfa23d825f08e2c</sha256>
             </configuration>
           </execution>
           <execution>
@@ -86,7 +86,7 @@
               <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.linux.version}-linux-arm64.zip</url>
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/linux-arm64/jre</outputDirectory>
-              <sha256>1e1c172ce6557e404d32b6f3f6c907504c1539edb3f0b2bd8e1f448d65fc4c0a</sha256>
+              <sha256>acdcde2164fcb8e5607531300bf571a66815d1390864b1657d24c5958fa46cb4</sha256>
             </configuration>
           </execution>
           <execution>
@@ -99,7 +99,7 @@
               <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.macos.version}-macos-x64.zip</url>
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/macos/jre</outputDirectory>
-              <sha256>56cc0f2e000e2d2623237d5897d9eb139cad3f0a15d8738b9feeac7dc96d3484</sha256>
+              <sha256>4e32338034dee8c971fcec73e8689d09bfcb62cf92e865dd7dea7c2413cef506</sha256>
             </configuration>
           </execution>
           <execution>
@@ -112,7 +112,7 @@
               <url>https://github.com/nbauma109/jre-builder/releases/download/${jre.builder.version}/jre-${jre.builder.version}-${jre.macos.arm64.version}-macos-arm64.zip</url>
               <unpack>true</unpack>
               <outputDirectory>${project.build.directory}/macos-arm64/jre</outputDirectory>
-              <sha256>e85774db9ea9543b0b5e0c945a203800871da38433c01c7a1e7a66015bb77b27</sha256>
+              <sha256>6e39f49a636316e0128221a6f03d9aa570919c25468f37b8092b45a0748be747</sha256>
             </configuration>
           </execution>
         </executions>
