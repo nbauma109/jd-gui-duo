@@ -98,6 +98,11 @@
       <artifactId>org.eclipse.jdt.core</artifactId>
       <!-- check impl/pom.xml in https://github.com/forge/roaster -->
       <exclusions>
+        <!-- JNA is used by Eclipse's Windows native workspace file refresh, not standalone JDT parsing. -->
+        <exclusion>
+          <groupId>net.java.dev.jna</groupId>
+          <artifactId>jna</artifactId>
+        </exclusion>
         <exclusion>
           <groupId>org.eclipse.platform</groupId>
           <artifactId>org.eclipse.ant.core</artifactId>
