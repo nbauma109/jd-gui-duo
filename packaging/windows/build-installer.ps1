@@ -53,7 +53,7 @@ try {
         Remove-Item $OutputInstaller -Force
     }
 
-    tar.exe -xf $InputArchive -C $stagingDir
+    Expand-Archive -LiteralPath $InputArchive -DestinationPath $stagingDir
 
     $appExecutableName = "jd-gui-duo.exe"
     $appExecutablePath = Join-Path $stagingDir $appExecutableName

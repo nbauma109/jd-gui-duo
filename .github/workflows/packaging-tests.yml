@@ -26,6 +26,8 @@ jobs:
     name: Build the distributions
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.project_version.outputs.version }}
     steps:
     - uses: actions/checkout@v7
     - name: Set up JDK 25
@@ -37,21 +39,33 @@ jobs:
     - name: Resolve from the Google mirror before Maven Central
       shell: bash
       run: mkdir -p "$HOME/.m2" && cp .github/maven-settings.xml "$HOME/.m2/settings.xml"
+    - name: Read the Maven project version
+      id: project_version
+      run: |
+        version="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{*}version") or "")')"
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
     - name: Package
       run: mvn --no-transfer-progress -B -DskipTests package
     - name: Create the fixture jar
-      run: packaging/test/make-fixture-jar.sh "$RUNNER_TEMP/fixture"
+      run: packaging/test/make-fixture-jar.sh "$PWD/assembler/target/fixture"
     - uses: actions/upload-artifact@v7
       with:
         name: distributions
         path: |
-          assembler/target/jd-gui-duo-*.tar.xz
-          ${{ runner.temp }}/fixture/packaged-smoke.jar
+          assembler/target/jd-gui-duo-windows-${{ steps.project_version.outputs.version }}.zip
+          assembler/target/jd-gui-duo-linux-${{ steps.project_version.outputs.version }}.zip
+          assembler/target/jd-gui-duo-linux-arm64-${{ steps.project_version.outputs.version }}.zip
+          assembler/target/jd-gui-duo-macos-${{ steps.project_version.outputs.version }}.zip
+          assembler/target/jd-gui-duo-macos-arm64-${{ steps.project_version.outputs.version }}.zip
+          assembler/target/fixture/packaged-smoke.jar
         if-no-files-found: error
 
   windows:
     name: Windows exe and installer
     needs: build
+    env:
+      PROJECT_VERSION: ${{ needs.build.outputs.version }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,14 +80,14 @@ jobs:
     - name: Build the installer
       shell: pwsh
       run: |
-        $archive = Get-ChildItem dist -Recurse -Filter *windows*.tar.xz | Select-Object -First 1
-        .\packaging\windows\build-installer.ps1 -InputArchive $archive.FullName -OutputInstaller "$PWD\dist\setup.exe" -AppVersion "0.0.0-test"
+        $archive = "dist\jd-gui-duo-windows-$env:PROJECT_VERSION.zip"
+        .\packaging\windows\build-installer.ps1 -InputArchive $archive -OutputInstaller "$PWD\dist\setup.exe" -AppVersion "0.0.0-test"
     - name: Test the exe, the installer and the file association
       shell: pwsh
       run: |
-        $archive = Get-ChildItem dist -Recurse -Filter *windows*.tar.xz | Select-Object -First 1
-        $fixture = Get-ChildItem dist -Recurse -Filter packaged-smoke.jar | Select-Object -First 1
-        .\packaging\windows\test-packaged.ps1 -Archive $archive.FullName -Fixture $fixture.FullName -Installer "$PWD\dist\setup.exe" -ShotsDir "$PWD\shots"
+        $archive = "dist\jd-gui-duo-windows-$env:PROJECT_VERSION.zip"
+        $fixture = "dist\fixture\packaged-smoke.jar"
+        .\packaging\windows\test-packaged.ps1 -Archive $archive -Fixture $fixture -Installer "$PWD\dist\setup.exe" -ShotsDir "$PWD\shots"
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
@@ -82,34 +96,54 @@ jobs:
         if-no-files-found: ignore
 
   macos:
-    name: macOS application bundle
+    name: macOS application bundle (${{ matrix.arch }})
     needs: build
-    # The bundled runtime is x64: use an Intel runner (an Apple-silicon one would need Rosetta)
-    runs-on: macos-15-intel
+    env:
+      PROJECT_VERSION: ${{ needs.build.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: macos-15-intel, distribution: macos }
+          - { arch: arm64, runner: macos-15, distribution: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    continue-on-error: true   # experimental until a run proves the hosted runner lets the app show a window
     steps:
     - uses: actions/checkout@v7
     - uses: actions/download-artifact@v8
       with:
         name: distributions
         path: dist
-    - name: Test the .app bundle
+    - name: Validate the native runtime and bundle
       run: |
-        archive="$(find dist -name '*macos*.tar.xz' | head -1)"
-        fixture="$(find dist -name packaged-smoke.jar | head -1)"
+        archive="dist/jd-gui-duo-${{ matrix.distribution }}-$PROJECT_VERSION.zip"
+        fixture="dist/fixture/packaged-smoke.jar"
+        packaging/macos/test-packaged.sh "$archive" "$fixture" "$PWD/shots" --validate-only
+    - name: Test the .app bundle
+      continue-on-error: true   # experimental until hosted runners reliably show a window
+      run: |
+        archive="dist/jd-gui-duo-${{ matrix.distribution }}-$PROJECT_VERSION.zip"
+        fixture="dist/fixture/packaged-smoke.jar"
         packaging/macos/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: packaging-shots-macos
+        name: packaging-shots-macos-${{ matrix.arch }}
         path: shots/
         if-no-files-found: ignore
 
   linux:
-    name: Linux archive
+    name: Linux archive (${{ matrix.arch }})
     needs: build
-    runs-on: ubuntu-latest
+    env:
+      PROJECT_VERSION: ${{ needs.build.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest, distribution: linux }
+          - { arch: arm64, runner: ubuntu-24.04-arm, distribution: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
     - uses: actions/checkout@v7
@@ -128,12 +162,12 @@ jobs:
         sleep 2
     - name: Test the Linux archive
       run: |
-        archive="$(find dist -name '*linux*.tar.xz' | head -1)"
-        fixture="$(find dist -name packaged-smoke.jar | head -1)"
+        archive="dist/jd-gui-duo-${{ matrix.distribution }}-$PROJECT_VERSION.zip"
+        fixture="dist/fixture/packaged-smoke.jar"
         packaging/linux/test-packaged.sh "$archive" "$fixture" "$PWD/shots"
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: packaging-shots-linux
+        name: packaging-shots-linux-${{ matrix.arch }}
         path: shots/
         if-no-files-found: ignore
