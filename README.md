@@ -46,36 +46,32 @@ JD-Core v0 and v1 are 2 different decompilers rather than 2 different versions o
 
 This project is built on top of original [JD-GUI](https://github.com/java-decompiler/jd-gui) written by [Emmanuel Dupuy](https://github.com/emmanue1).
 
-The binaries are built and hosted at [jitpack.io](https://jitpack.io/p/nbauma109/jd-gui-duo) (identifiable with rocket logo) and the portable download links below retrieve the distributions directly from JitPack servers (the Windows installer is hosted on GitHub):
+## Downloads
 
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-windows.tar.xz?" target="_blank">
-  <img
-    src="assets/badges/jitpack-download-windows.svg"
-    width="200"
-    height="56"
-    alt="Download Windows x64 portable archive">
-</a>
-<a href="https://github.com/nbauma109/jd-gui-duo/releases/download/2.0.119/jd-gui-duo-windows-2.0.119-setup.exe" target="_blank">Windows x64 installer (Inno Setup)</a>
-<br>
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-linux.tar.xz?" target="_blank">
-  <img
-    src="assets/badges/jitpack-download-linux.svg"
-    width="200"
-    height="56"
-    alt="Download Linux x64 archive">
-</a>
-<a id="download-linux-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank">Linux ARM64 (AArch64, from 2.0.120)</a>
-<br>
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-macos.tar.xz?" target="_blank">
-  <img
-    src="assets/badges/jitpack-download-macos.svg"
-    width="200"
-    height="56"
-    alt="Download macOS x64 archive">
-</a>
-<a id="download-macos-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank">macOS ARM64 (Apple Silicon, from 2.0.120)</a>
+Portable archives are hosted on [JitPack](https://jitpack.io/p/nbauma109/jd-gui-duo); the Windows installer is hosted on GitHub.
 
-The download badges are for x64. Native ARM64 downloads are available from version 2.0.120. The JitPack classifiers are `linux-arm64` and `macos-arm64`.
+### Stable release
+
+<p>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-windows.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (portable)</a><br>
+<a href="https://github.com/nbauma109/jd-gui-duo/releases/download/2.0.119/jd-gui-duo-windows-2.0.119-setup.exe" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (installer)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-linux.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux x64</a><br>
+<a id="download-linux-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux ARM64 (AArch64) — from 2.0.120</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-macos.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS x64 (Intel)</a><br>
+<a id="download-macos-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS ARM64 (Apple Silicon) — from 2.0.120</a>
+</p>
+
+### Bleeding edge (`master-SNAPSHOT`)
+
+Latest development build; may be unstable.
+
+<p>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/master-SNAPSHOT/jd-gui-duo-master-SNAPSHOT-windows.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (portable)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/master-SNAPSHOT/jd-gui-duo-master-SNAPSHOT-linux.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux x64</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/master-SNAPSHOT/jd-gui-duo-master-SNAPSHOT-linux-arm64.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux ARM64 (AArch64)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/master-SNAPSHOT/jd-gui-duo-master-SNAPSHOT-macos.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS x64 (Intel)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/master-SNAPSHOT/jd-gui-duo-master-SNAPSHOT-macos-arm64.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS ARM64 (Apple Silicon)</a>
+</p>
 
 Windows users can also install with WinGet:
 

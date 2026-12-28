@@ -51,6 +51,7 @@ jobs:
               sed -E -i \
                 "s#(id=\"download-${PLATFORM}\" href=\")https://github.com/${OWNER}/${REPO}/releases\"#\1https://jitpack.io/com/github/${OWNER}/${REPO}/${REPO}/${VERSION}/${REPO}-${VERSION}-${PLATFORM}.zip?\"#g" \
                 "$FILE"
+              sed -E -i "/id=\"download-${PLATFORM}\"/s/ — from 2\.0\.120<\/a>/<\/a>/" "$FILE"
             done
 
             sed -E -i \
