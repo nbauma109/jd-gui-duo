@@ -75,7 +75,7 @@ class SpotBugsParserTest {
         assertEquals(first.hashCode(), duplicate.hashCode());
         assertNotEquals(first, differentFinding);
         assertNotEquals(first, differentLocation);
-        assertNotEquals(first, null);
+        assertNotEquals(first, new Object());
     }
 
     @Test
