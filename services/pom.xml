@@ -79,12 +79,6 @@
     <dependency>
       <groupId>io.github.nbauma109</groupId>
       <artifactId>transformer-api</artifactId>
-      <exclusions>
-        <exclusion>
-          <groupId>com.beust</groupId>
-          <artifactId>jcommander</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
     <dependency>
       <groupId>de.femtopedia.dex2jar</groupId>
