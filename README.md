@@ -127,6 +127,8 @@ It is possible to do a maven central search behind a proxy or with a private Nex
 
 Configure settings in Help -> Secured preferences.
 
+The Proxy panel's **Detect** button uses the JVM's system proxy settings (enabled by the packaged Windows, macOS and Linux launchers), then falls back to `https_proxy`/`HTTPS_PROXY` or `all_proxy`/`ALL_PROXY`, respecting `no_proxy`/`NO_PROXY` for Maven Central. It fills only empty host and port fields, never credentials. Browser-specific proxy profiles and PAC configurations not exposed by the JDK are not detected; enter the proxy manually in those cases. When launching the application directly, pass `-Djava.net.useSystemProxies=true` at JVM startup for desktop proxy detection.
+
 ![image](https://javadecompiler.org/jd-gui-duo/secured-preferences.png)
 
 ![image](https://javadecompiler.org/jd-gui-duo/secured-preferences-panel.png)

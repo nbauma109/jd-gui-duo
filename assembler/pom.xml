@@ -230,6 +230,7 @@ LIB="$APP_DIR/lib"
 exec "$JAVA" -ea \
   -Xdock:icon="$APP_DIR/Resources/JDGUI.icns" \
   -Xdock:name="JD-GUI Duo" \
+  -Djava.net.useSystemProxies=true \
   --add-opens=java.base/java.net=ALL-UNNAMED \
   --add-opens=java.desktop/javax.swing.text=ALL-UNNAMED \
   --add-opens=java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
@@ -487,6 +488,7 @@ exec "$JAVA" -ea \
                 <path>jre</path>
                 <opts>
                   <opt>-ea</opt>
+                  <opt>-Djava.net.useSystemProxies=true</opt>
                   <opt>--add-opens java.base/java.net=ALL-UNNAMED</opt>
                   <opt>--add-opens java.desktop/javax.swing.text=ALL-UNNAMED</opt>
                   <opt>--add-opens java.desktop/javax.swing.plaf.basic=ALL-UNNAMED</opt>

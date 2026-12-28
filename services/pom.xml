@@ -57,10 +57,6 @@
   <dependencies>
     <!-- Compile time dependencies -->
     <dependency>
-      <groupId>org.bidib.com.github.markusbernhardt</groupId>
-      <artifactId>proxy-vole</artifactId>
-    </dependency>
-    <dependency>
       <groupId>org.eclipse</groupId>
       <artifactId>yasson</artifactId>
     </dependency>
