@@ -73,6 +73,15 @@ jobs:
     uses: ./.github/workflows/jitpack.yml
 
   sonarcloud-issues:
+    # Start polling only after the workflow that submits the analysis has finished.
+    # The independent coverage report can fail even after the Sonar analysis was submitted.
+    needs: coverage
+    if: >-
+      !cancelled() &&
+      (needs.coverage.result == 'success' || needs.coverage.result == 'failure') &&
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       checks: read
       contents: read
