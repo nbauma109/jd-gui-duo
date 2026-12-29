@@ -1,0 +1,70 @@
+name: Fork analysis build
+
+# Fork code is compiled only in this unprivileged job. The existing test and coverage
+# jobs remain unchanged; this job only supplies bytecode and libraries for the scanner.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Configure Maven repositories
+        run: install -D .github/maven-settings.xml "$HOME/.m2/settings.xml"
+      - name: Compile classes and collect libraries
+        run: mvn -B -ntp -DskipTests -Dassembly.skipAssembly=true -pl api,services,app -am package dependency:copy-dependencies -DincludeScope=test -DoutputDirectory=target/fork-analysis-libs
+      - name: Stage analysis inputs as data
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fork-analysis/libs"
+          for module in api services app; do
+            main="$module/target/classes"
+            tests="$module/target/test-classes"
+            for kind in main tests; do
+              directory="${!kind}"
+              [[ -d "$directory" ]] || continue
+              dest="$RUNNER_TEMP/fork-analysis/classes/$module/$kind"
+              mkdir -p "$dest"
+              find "$directory" -type f -name '*.class' -print0 | while IFS= read -r -d '' file; do
+                relative="${file#"$directory"/}"
+                mkdir -p "$dest/$(dirname "$relative")"
+                cp -- "$file" "$dest/$relative"
+              done
+            done
+            libs="$module/target/fork-analysis-libs"
+            if [[ -d "$libs" ]]; then
+              find "$libs" -type f -name '*.jar' -exec cp -- {} "$RUNNER_TEMP/fork-analysis/libs/" \;
+            fi
+          done
+          find "$RUNNER_TEMP/fork-analysis/classes" -type f -name '*.class' -print -quit | grep -q .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fork-sonar-inputs
+          path: ${{ runner.temp }}/fork-analysis
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+      - name: Record pull request number
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: printf '%s\n' "$NUMBER" > "$RUNNER_TEMP/fork-pr-number"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fork-sonar-pull-request
+          path: ${{ runner.temp }}/fork-pr-number
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true

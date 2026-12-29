@@ -14,6 +14,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fork-analysis-build:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !startsWith(github.head_ref, 'dependabot/')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fork-analysis-build.yml
+
   coverage:
     uses: ./.github/workflows/tests.yml
     # The SonarQube Cloud analysis of the tests workflow needs SONAR_TOKEN.
