@@ -88,16 +88,94 @@ jobs:
     outputs:
       submitted: ${{ steps.head.outputs.current }}
     steps:
-      - name: Check out PR source for reading only
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event.workflow_run.head_repository.full_name }}
-          ref: ${{ github.event.workflow_run.head_sha }}
-          path: source
-          fetch-depth: 0
-          persist-credentials: false
-          # The checkout is data only: never invoke anything from it.
-          allow-unsafe-pr-checkout: true
+      # Fetch immutable Git objects from the base repository, not a fork checkout.
+      # The worktree is populated from regular source blobs only, without invoking
+      # checkout filters, hooks, submodules, build tools or fork scripts.
+      - name: Fetch and materialize PR source as data
+        env:
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          BASE: ${{ needs.find.outputs.base }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$NUMBER" =~ ^[1-9][0-9]{0,9}$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git check-ref-format "refs/heads/$BASE"
+          git init --quiet --template="" source
+          git -C source config core.hooksPath /dev/null
+          git -C source config core.fileMode false
+          git -C source remote add origin "https://github.com/$REPOSITORY.git"
+          git -C source fetch --no-tags --no-recurse-submodules origin \
+            "+refs/pull/$NUMBER/head:refs/fork-sonar/head" \
+            "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          # If the PR moved since the API check, never scan a different commit.
+          [[ "$(git -C source rev-parse refs/fork-sonar/head)" == "$SHA" ]]
+          git -C source update-ref --no-deref HEAD "$SHA"
+          # Keep the index and Git history for SCM attribution; do not use -u or checkout.
+          git -C source read-tree "$SHA"
+          python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path, PurePosixPath
+
+          source = Path("source").resolve()
+          modules = ["api","services","app"]
+          roots = tuple(
+              ((module + "/") if module != "." else "") + "src/" + kind + "/"
+              for module in modules for kind in ("main", "test")
+          )
+          git = ["git", "-C", str(source)]
+          listing = subprocess.check_output(git + ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])
+          total = 0
+          count = 0
+          with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
+              for record in listing.split(b"\0"):
+                  if not record:
+                      continue
+                  meta, encoded = record.split(b"\t", 1)
+                  mode, kind, oid = meta.split()
+                  # Skip links, submodules and anything outside the fixed scanner roots.
+                  if kind != b"blob" or mode not in (b"100644", b"100755"):
+                      continue
+                  name = encoded.decode("utf-8", errors="strict")
+                  if not name.startswith(roots):
+                      continue
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or any(p in (".", "..", ".git") for p in name.split("/")):
+                      raise SystemExit("Unsafe source path")
+                  if path.name == "sonar-project.properties":
+                      continue
+                  count += 1
+                  if count > 100000:
+                      raise SystemExit("Too many source files")
+                  blobs.stdin.write(oid + b"\n")
+                  blobs.stdin.flush()
+                  header = blobs.stdout.readline().split()
+                  if len(header) != 3 or header[:2] != [oid, b"blob"]:
+                      raise SystemExit("Unexpected Git object")
+                  size = int(header[2])
+                  total += size
+                  if size < 0 or size > 100 * 1024**2 or total > 1024**3:
+                      raise SystemExit("Source input size limit exceeded")
+                  dest = source.joinpath(*path.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with dest.open("xb") as out:
+                      remaining = size
+                      while remaining:
+                          chunk = blobs.stdout.read(min(remaining, 1024 * 1024))
+                          if not chunk:
+                              raise SystemExit("Truncated Git blob")
+                          out.write(chunk)
+                          remaining -= len(chunk)
+                  # A Git executable bit never becomes a runner executable bit.
+                  dest.chmod(0o644)
+                  if blobs.stdout.read(1) != b"\n":
+                      raise SystemExit("Invalid Git object framing")
+              blobs.stdin.close()
+              if blobs.wait():
+                  raise SystemExit("Git object read failed")
+          if not count:
+              raise SystemExit("No regular source files for analysis")
+          PY
       - name: Download compiled inputs from this exact run
         uses: actions/download-artifact@v8
         with:
@@ -125,10 +203,6 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          git -C source fetch --no-tags "https://github.com/$REPOSITORY" "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-          # Never let a fork select scanner configuration or follow links outside its checkout.
-          find source -type l -delete
-          find source -name sonar-project.properties -delete
           python3 - <<'PY'
           import json, os, re, stat, xml.etree.ElementTree as ET
           from pathlib import Path
