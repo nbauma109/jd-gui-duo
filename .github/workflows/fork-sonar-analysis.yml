@@ -34,8 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           # Include successful jobs from previous attempts when only failed jobs were rerun.
-          jobs="$(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]')"
-          if ! jq -es 'any(.[]; .name == "fork-analysis-build / build" and .conclusion == "success") and
+          jobs="$(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" --jq '.jobs[]')"
+          if ! jq -es 'group_by(.name) | map(max_by([(.run_attempt // 0), (.id // 0)])) | any(.[]; .name == "fork-analysis-build / build" and .conclusion == "success") and
               any(.[]; .name == "coverage / coverage-report" and any(.steps[]?; .name == "List coverage reports" and .conclusion == "success"))' <<< "$jobs" >/dev/null; then
             echo "::notice::Fork compile inputs or complete coverage are unavailable; not publishing partial analysis."
             exit 0
