@@ -1,0 +1,359 @@
+name: Fork SonarCloud analysis
+
+# Trusted default-branch workflow. Never execute fork code, build scripts or downloaded
+# artifacts here. Only the pinned scanner receives SONAR_TOKEN, in a read-only analysis job.
+on:
+  workflow_run:
+    workflows: [Pull request]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  find:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/pull-request.yml' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      base: ${{ steps.pr.outputs.base }}
+    steps:
+      - name: Check that the input build and coverage completed
+        id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          # Include successful jobs from previous attempts when only failed jobs were rerun.
+          jobs="$(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]')"
+          if ! jq -es 'any(.[]; .name == "fork-analysis-build / build" and .conclusion == "success") and
+              any(.[]; .name == "coverage / coverage-report" and any(.steps[]?; .name == "List coverage reports" and .conclusion == "success"))' <<< "$jobs" >/dev/null; then
+            echo "::notice::Fork compile inputs or complete coverage are unavailable; not publishing partial analysis."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Download pull request number
+        if: steps.ready.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: fork-sonar-pull-request
+          path: ${{ runner.temp }}/fork-pr
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Validate the open PR against the triggering run
+        if: steps.ready.outputs.ready == 'true'
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/fork-pr/fork-pr-number"
+          [[ -f "$file" && ! -L "$file" && $(stat -c%s "$file") -le 20 ]]
+          number="$(< "$file")"
+          [[ "$number" =~ ^[1-9][0-9]{0,9}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          base="$(gh api "repos/$REPOSITORY/pulls/$number" --jq '
+            select(.state == "open" and .head.repo.full_name == env.HEAD_REPOSITORY
+              and .head.ref == env.HEAD_BRANCH and .head.sha == env.HEAD_SHA
+              and .base.repo.full_name == env.REPOSITORY and .user.login != "dependabot[bot]"
+              and (.head.ref | startswith("dependabot/") | not)) | .base.ref')"
+          [[ -n "$base" ]] || exit 0
+          git check-ref-format "refs/heads/$base"
+          printf 'number=%s\nbase=%s\n' "$number" "$base" >> "$GITHUB_OUTPUT"
+
+  analyze:
+    needs: find
+    if: needs.find.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: fork-sonar-analysis-${{ needs.find.outputs.number }}-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: true
+    outputs:
+      submitted: ${{ steps.head.outputs.current }}
+    steps:
+      # Fetch immutable Git objects from the base repository, not a fork checkout.
+      # The worktree is populated from regular source blobs only, without invoking
+      # checkout filters, hooks, submodules, build tools or fork scripts.
+      - name: Fetch and materialize PR source as data
+        env:
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          BASE: ${{ needs.find.outputs.base }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$NUMBER" =~ ^[1-9][0-9]{0,9}$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git check-ref-format "refs/heads/$BASE"
+          git init --quiet --template="" source
+          git -C source config core.hooksPath /dev/null
+          git -C source config core.fileMode false
+          git -C source remote add origin "https://github.com/$REPOSITORY.git"
+          git -C source fetch --no-tags --no-recurse-submodules origin \
+            "+refs/pull/$NUMBER/head:refs/fork-sonar/head" \
+            "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          # If the PR moved since the API check, never scan a different commit.
+          [[ "$(git -C source rev-parse refs/fork-sonar/head)" == "$SHA" ]]
+          git -C source update-ref --no-deref HEAD "$SHA"
+          # Keep the index and Git history for SCM attribution; do not use -u or checkout.
+          git -C source read-tree "$SHA"
+          python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path, PurePosixPath
+
+          source = Path("source").resolve()
+          modules = ["api","services","app"]
+          roots = tuple(
+              ((module + "/") if module != "." else "") + "src/" + kind + "/"
+              for module in modules for kind in ("main", "test")
+          )
+          git = ["git", "-C", str(source)]
+          listing = subprocess.check_output(git + ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])
+          total = 0
+          count = 0
+          with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
+              for record in listing.split(b"\0"):
+                  if not record:
+                      continue
+                  meta, encoded = record.split(b"\t", 1)
+                  mode, kind, oid = meta.split()
+                  # Skip links, submodules and anything outside the fixed scanner roots.
+                  if kind != b"blob" or mode not in (b"100644", b"100755"):
+                      continue
+                  name = encoded.decode("utf-8", errors="strict")
+                  if not name.startswith(roots):
+                      continue
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or any(p in (".", "..", ".git") for p in name.split("/")):
+                      raise SystemExit("Unsafe source path")
+                  if path.name == "sonar-project.properties":
+                      continue
+                  count += 1
+                  if count > 100000:
+                      raise SystemExit("Too many source files")
+                  blobs.stdin.write(oid + b"\n")
+                  blobs.stdin.flush()
+                  header = blobs.stdout.readline().split()
+                  if len(header) != 3 or header[:2] != [oid, b"blob"]:
+                      raise SystemExit("Unexpected Git object")
+                  size = int(header[2])
+                  total += size
+                  if size < 0 or size > 100 * 1024**2 or total > 1024**3:
+                      raise SystemExit("Source input size limit exceeded")
+                  dest = source.joinpath(*path.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with dest.open("xb") as out:
+                      remaining = size
+                      while remaining:
+                          chunk = blobs.stdout.read(min(remaining, 1024 * 1024))
+                          if not chunk:
+                              raise SystemExit("Truncated Git blob")
+                          out.write(chunk)
+                          remaining -= len(chunk)
+                  # A Git executable bit never becomes a runner executable bit.
+                  dest.chmod(0o644)
+                  if blobs.stdout.read(1) != b"\n":
+                      raise SystemExit("Invalid Git object framing")
+              blobs.stdin.close()
+              if blobs.wait():
+                  raise SystemExit("Git object read failed")
+          if not count:
+              raise SystemExit("No regular source files for analysis")
+          PY
+      - name: Download compiled inputs from this exact run
+        uses: actions/download-artifact@v8
+        with:
+          name: fork-sonar-inputs
+          path: ${{ runner.temp }}/fork-inputs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Download the existing JaCoCo coverage from this run
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sonar-coverage-*
+          path: ${{ runner.temp }}/fork-coverage
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Validate analysis data and construct fixed Sonar parameters
+        env:
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          BASE: ${{ needs.find.outputs.base }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, stat, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          source = Path("source").resolve()
+          inputs = tmp / "fork-inputs"
+          coverage = tmp / "fork-coverage"
+          modules = ["api","services","app"]
+          def require_data(root):
+              if not root.is_dir() or root.is_symlink():
+                  raise SystemExit("Missing analysis data")
+              total = 0
+              for path in root.rglob("*"):
+                  mode = path.lstat().st_mode
+                  if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                      raise SystemExit("Non-regular analysis input")
+                  if stat.S_ISREG(mode):
+                      total += path.stat().st_size
+              if total > 2 * 1024**3:
+                  raise SystemExit("Analysis inputs exceed 2 GiB")
+          require_data(inputs)
+          require_data(coverage)
+          for path in inputs.rglob("*"):
+              if not path.is_file():
+                  continue
+              parts = path.relative_to(inputs).parts
+              if len(parts) == 2 and parts[0] == "libs" and path.suffix == ".jar":
+                  continue
+              if path.suffix == ".class" and parts[0] == "classes":
+                  continue
+              raise SystemExit("Unexpected compiled input")
+          mains, tests, binaries, test_binaries = [], [], [], []
+          for module in modules:
+              for kind, roots, outputs, source_dir in (
+                  ("main", mains, binaries, "main"), ("tests", tests, test_binaries, "test")):
+                  path = source / module / "src" / source_dir
+                  if not path.is_dir():
+                      continue
+                  classes = inputs / "classes" / module / kind
+                  roots.append(str(path.relative_to(source)))
+                  if classes.is_dir() and any(classes.rglob("*.class")):
+                      outputs.append(str(classes))
+                  elif any(path.rglob("*.java")):
+                      raise SystemExit("Missing compiled Java classes for " + str(path.relative_to(source)))
+          if not mains or not binaries:
+              raise SystemExit("Missing main sources or classes")
+
+          # JaCoCo emits a known external DTD. Strip it; reject all other DTD/entity
+          # declarations, parse as data and emit fresh XML, never a fork-chosen file path.
+          clean = tmp / "fork-clean-coverage"
+          clean.mkdir()
+          reports = []
+          for path in sorted(coverage.rglob("*.xml")):
+              if path.stat().st_size > 100 * 1024**2:
+                  raise SystemExit("Coverage report too large")
+              raw = path.read_bytes()
+              # JaCoCo reports are UTF-8; disallow alternative encodings that could hide declarations.
+              raw.decode('utf-8', errors='strict')
+              if b'\x00' in raw:
+                  raise SystemExit("NUL in coverage XML")
+              raw = re.sub(rb'<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1\.[01]//EN" "report\.dtd">', b'', raw, count=1)
+              if re.search(rb'<!\s*(?:DOCTYPE|ENTITY)', raw, re.I):
+                  raise SystemExit("Unexpected XML declaration")
+              tree = ET.fromstring(raw)
+              if tree.tag != "report":
+                  raise SystemExit("Not a JaCoCo report")
+              dest = clean / ("%05d.xml" % len(reports))
+              ET.ElementTree(tree).write(dest, encoding="utf-8", xml_declaration=True)
+              reports.append(str(dest))
+          if not reports:
+              raise SystemExit("No usable JaCoCo coverage")
+          repo = os.environ["REPOSITORY"]
+          libraries = [str(inputs / "libs" / "*.jar")] if any((inputs / "libs").glob("*.jar")) else []
+          params = {
+              "sonar.organization": repo.split("/")[0],
+              "sonar.projectKey": repo.replace("/", "_"),
+              "sonar.pullrequest.key": os.environ["NUMBER"],
+              "sonar.pullrequest.base": os.environ["BASE"],
+              "sonar.pullrequest.branch": os.environ["BRANCH"],
+              "sonar.scm.revision": os.environ["SHA"],
+              "sonar.sources": ",".join(mains),
+              "sonar.tests": ",".join(tests),
+              "sonar.sourceEncoding": "UTF-8",
+              "sonar.java.source": "25",
+              "sonar.java.jdkHome": os.environ["JAVA_HOME"],
+              "sonar.java.binaries": ",".join(binaries),
+              "sonar.java.libraries": ",".join(libraries + binaries),
+              "sonar.java.test.binaries": ",".join(test_binaries),
+              "sonar.java.test.libraries": ",".join(libraries + binaries),
+              "sonar.coverage.jacoco.xmlReportPaths": ",".join(reports),
+              "sonar.working.directory": str(tmp / "fork-scanner-work"),
+          }
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print("SONAR_SCANNER_JSON_PARAMS=" + json.dumps(params), file=out)
+          PY
+      - name: Recheck PR head and base immediately before scanning
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: ${{ needs.find.outputs.base }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPOSITORY/pulls/$NUMBER" | jq -e '
+            .state == "open" and .head.repo.full_name == env.HEAD_REPOSITORY
+            and .head.sha == env.HEAD_SHA and .base.ref == env.BASE' >/dev/null; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Submit analysis
+        if: steps.head.outputs.current == 'true'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          projectBaseDir: source
+
+  report:
+    needs: [find, analyze]
+    if: needs.analyze.outputs.submitted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: fork-sonar-report-${{ needs.find.outputs.number }}-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: true
+    steps:
+      - name: Confirm the PR still has the analyzed head and base
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: ${{ needs.find.outputs.base }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPOSITORY/pulls/$NUMBER" | jq -e '
+            .state == "open" and .head.sha == env.HEAD_SHA and .base.ref == env.BASE' >/dev/null; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.current.outputs.current == 'true'
+        uses: nbauma109/sonarcloud-issues-action@3c29408d8f09c7e0867752d541b98cb245b403c4
+        with:
+          pull-request: ${{ needs.find.outputs.number }}
+          commit-sha: ${{ github.event.workflow_run.head_sha }}
+          historical-branch: ${{ needs.find.outputs.base }}
