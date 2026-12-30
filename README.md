@@ -53,12 +53,12 @@ Portable archives are hosted on [JitPack](https://jitpack.io/p/nbauma109/jd-gui-
 ### Stable release
 
 <p>
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-windows.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (portable)</a><br>
-<a href="https://github.com/nbauma109/jd-gui-duo/releases/download/2.0.119/jd-gui-duo-windows-2.0.119-setup.exe" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (installer)</a><br>
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-linux.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux x64</a><br>
-<a id="download-linux-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux ARM64 (AArch64) — from 2.0.120</a><br>
-<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.119/jd-gui-duo-2.0.119-macos.tar.xz?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS x64 (Intel)</a><br>
-<a id="download-macos-arm64" href="https://github.com/nbauma109/jd-gui-duo/releases" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS ARM64 (Apple Silicon) — from 2.0.120</a>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.120/jd-gui-duo-2.0.120-windows.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (portable)</a><br>
+<a href="https://github.com/nbauma109/jd-gui-duo/releases/download/2.0.120/jd-gui-duo-windows-2.0.120-setup.exe" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Windows x64 (installer)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.120/jd-gui-duo-2.0.120-linux.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux x64</a><br>
+<a id="download-linux-arm64" href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.120/jd-gui-duo-2.0.120-linux-arm64.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> Linux ARM64 (AArch64)</a><br>
+<a href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.120/jd-gui-duo-2.0.120-macos.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS x64 (Intel)</a><br>
+<a id="download-macos-arm64" href="https://jitpack.io/com/github/nbauma109/jd-gui-duo/jd-gui-duo/2.0.120/jd-gui-duo-2.0.120-macos-arm64.zip?" target="_blank"><img src="assets/badges/download.svg" width="16" height="16" alt=""> macOS ARM64 (Apple Silicon)</a>
 </p>
 
 ### Bleeding edge (Jitpack master-SNAPSHOT)
