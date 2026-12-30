@@ -50,6 +50,8 @@ import static org.jd.gui.util.decompiler.GuiPreferences.SELECTED_WORD_HIGHLIGHT_
 import org.jd.gui.util.ConfigFileUtil;
 
 import static jd.core.preferences.Preferences.JD_CORE_VERSION;
+import static jd.core.preferences.Preferences.WRITE_LINE_NUMBERS;
+import static jd.core.preferences.Preferences.WRITE_METADATA;
 
 public class ConfigurationXmlPersisterProvider implements ConfigurationPersister {
     private static final String NEW_LINE_2_TABS = "\n\t\t";
@@ -201,6 +203,9 @@ public class ConfigurationXmlPersisterProvider implements ConfigurationPersister
             config.getPreferences().put(SELECTION_HIGHLIGHT_COLOR, DEFAULT_SELECTION_HIGHLIGHT_COLOR);
         }
 
+        // JD-Core V0 and V1 disagree on the defaults for missing keys. Match the GUI preferences.
+        config.getPreferences().putIfAbsent(WRITE_LINE_NUMBERS, Boolean.TRUE.toString());
+        config.getPreferences().putIfAbsent(WRITE_METADATA, Boolean.TRUE.toString());
         config.getPreferences().put(JD_CORE_VERSION, getJdCoreVersion());
         SpotBugsPreferences.synchronize(config.getPreferences());
 

@@ -13,6 +13,12 @@ import org.jd.gui.util.decompiler.GuiPreferences;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.heliosdecompiler.transformerapi.StandardTransformers;
+import com.heliosdecompiler.transformerapi.common.Loader;
 
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
@@ -24,8 +30,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
+import javax.tools.ToolProvider;
+
+import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V0;
+import static com.heliosdecompiler.transformerapi.StandardTransformers.Decompilers.ENGINE_JD_CORE_V1;
+import static jd.core.preferences.Preferences.REALIGN_LINE_NUMBERS;
+import static jd.core.preferences.Preferences.WRITE_LINE_NUMBERS;
+import static jd.core.preferences.Preferences.WRITE_METADATA;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The configuration file of the user: its defaults, what is saved and read back, and what is ignored. */
@@ -70,6 +86,46 @@ class ConfigurationXmlPersisterProviderTest {
         assertThat(config.getRecentFiles()).isEmpty();
         assertThat(config.getPreferences()).containsEntry(GuiPreferences.ERROR_BACKGROUND_COLOR, "0xFF6666").containsKeys(jd.core.preferences.Preferences.JD_CORE_VERSION);
         assertThat(file).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"true", "false"})
+    void bothJdCoreVersionsHonorLineNumberAndMetadataPreferencesAtStartup(String savedValue) throws Exception {
+        needsAScreen();
+        ConfigurationXmlPersisterProvider persister = persister();
+        if (savedValue != null) {
+            Files.writeString(file, "<configuration><preferences><" + WRITE_LINE_NUMBERS + ">" + savedValue
+                    + "</" + WRITE_LINE_NUMBERS + "><" + WRITE_METADATA + ">" + savedValue
+                    + "</" + WRITE_METADATA + "></preferences></configuration>");
+        }
+        Map<String, String> preferences = new HashMap<>(persister.load().getPreferences());
+        boolean expected = savedValue == null || Boolean.parseBoolean(savedValue);
+        assertThat(preferences).containsEntry(WRITE_LINE_NUMBERS, Boolean.toString(expected))
+                .containsEntry(WRITE_METADATA, Boolean.toString(expected));
+
+        Path source = dir.resolve("Sample.java");
+        Files.writeString(source, """
+                public class Sample {
+                    public int answer() {
+                        return 42;
+                    }
+                }
+                """);
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "8", "-g", "-d", dir.toString(), source.toString())).isZero();
+        byte[] bytes = Files.readAllBytes(dir.resolve("Sample.class"));
+        Loader loader = new Loader(name -> name.equals("Sample") || name.equals("Sample.class"),
+                name -> name.equals("Sample") || name.equals("Sample.class") ? bytes : null);
+        // The comparison forces realignment, but does not open either version in the editor first.
+        preferences.put(REALIGN_LINE_NUMBERS, "true");
+        Pattern numberedLine = Pattern.compile("(?m)^/\\*\\s*\\d+\\s*\\*/");
+        for (String engine : List.of(ENGINE_JD_CORE_V0, ENGINE_JD_CORE_V1)) {
+            String output = StandardTransformers.decompile(loader, "Sample", preferences, engine).getDecompiledOutput();
+            assertThat(output).contains("class Sample", "return 42;");
+            assertThat(numberedLine.matcher(output).find()).as("%s line-number comments", engine).isEqualTo(expected);
+            assertThat(output.contains("Java compiler version:")).as("%s metadata", engine).isEqualTo(expected);
+        }
     }
 
     @Test
@@ -170,7 +226,8 @@ class ConfigurationXmlPersisterProviderTest {
 
         Configuration read = persister.load();
 
-        assertThat(read.getPreferences()).containsEntry(GuiPreferences.ERROR_BACKGROUND_COLOR, "0x123456");
+        assertThat(read.getPreferences()).containsEntry(GuiPreferences.ERROR_BACKGROUND_COLOR, "0x123456")
+                .containsEntry(WRITE_LINE_NUMBERS, "true").containsEntry(WRITE_METADATA, "true");
         assertThat(read.getPreferences().keySet()).hasSizeGreaterThan(2);
     }
 
