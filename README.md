@@ -81,6 +81,14 @@ winget install --id Nbauma109.JDGUIDuo
 
 This installs the latest stable release from the default WinGet source.
 
+Alternatively, Windows users can install the portable version with [Chocolatey](https://community.chocolatey.org/packages/jd-gui-duo) from an elevated PowerShell:
+
+```powershell
+choco install jd-gui-duo
+```
+
+This installs the latest approved version available from the Chocolatey Community Repository, which may lag behind the latest GitHub release.
+
 # Feature tour
 
 ## Supported formats
