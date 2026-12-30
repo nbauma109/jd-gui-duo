@@ -1,0 +1,47 @@
+name: Sync WinGet fork
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-winget-fork
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'nbauma109/jd-gui-duo' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fast-forward WinGet fork
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::WINGET_TOKEN is not configured."
+            exit 1
+          fi
+
+          upstream_sha=$(gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq '.object.sha')
+          fork_sha=$(gh api repos/nbauma109/winget-pkgs/git/ref/heads/master --jq '.object.sha')
+
+          if [[ "$fork_sha" == "$upstream_sha" ]]; then
+            echo "WinGet fork is already up to date at $upstream_sha."
+            exit 0
+          fi
+
+          # Refuse non-fast-forward updates so fork-only commits are never discarded.
+          updated_sha=$(gh api --method PATCH repos/nbauma109/winget-pkgs/git/refs/heads/master \
+            -f sha="$upstream_sha" -F force=false --jq '.object.sha')
+          if [[ "$updated_sha" != "$upstream_sha" ]]; then
+            echo "::error::WinGet fork did not update to the requested upstream commit."
+            exit 1
+          fi
+          echo "Fast-forwarded WinGet fork from $fork_sha to $updated_sha."
