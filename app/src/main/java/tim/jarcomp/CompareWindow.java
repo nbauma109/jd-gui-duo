@@ -48,6 +48,7 @@ import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipFile;
 
@@ -477,7 +478,7 @@ public class CompareWindow {
         if (f == null) {
             return false;
         }
-        String name = f.getName().toLowerCase();
+        String name = f.getName().toLowerCase(Locale.ROOT);
         return name.endsWith(".jar") || name.endsWith(".zip") || name.endsWith(".war") || name.endsWith(".ear");
     }
 

@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -44,7 +45,7 @@ public class ZipFileLoaderProvider extends AbstractFileLoaderProvider {
 
     @Override
     public boolean accept(API api, File file) {
-        return file.exists() && file.isFile() && file.canRead() && file.getName().toLowerCase().endsWith(".zip");
+        return file.exists() && file.isFile() && file.canRead() && file.getName().toLowerCase(Locale.ROOT).endsWith(".zip");
     }
 
     @Override

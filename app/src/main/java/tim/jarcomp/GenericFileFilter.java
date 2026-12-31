@@ -1,6 +1,7 @@
 package tim.jarcomp;
 
 import java.io.File;
+import java.util.Locale;
 import javax.swing.filechooser.FileFilter;
 
 /**
@@ -30,7 +31,7 @@ public class GenericFileFilter extends FileFilter {
             for (String element : inSuffixes) {
                 String suffix = element;
                 if (suffix != null) {
-                    suffix = suffix.trim().toLowerCase();
+                    suffix = suffix.trim().toLowerCase(Locale.ROOT);
                     if (suffix.length() == 3) {
                         threeCharSuffixes[threeIndex++] = suffix;
                     } else if (suffix.length() == 4) {
@@ -64,12 +65,12 @@ public class GenericFileFilter extends FileFilter {
                 // Check for three character suffixes
                 char currChar = inName.charAt(nameLen - 4);
                 if (currChar == '.') {
-                    return acceptFilename(inName.substring(nameLen - 3).toLowerCase(), threeCharSuffixes);
+                    return acceptFilename(inName.substring(nameLen - 3).toLowerCase(Locale.ROOT), threeCharSuffixes);
                 }
                 // check for four character suffixes
                 currChar = inName.charAt(nameLen - 5);
                 if (currChar == '.') {
-                    return acceptFilename(inName.substring(nameLen - 4).toLowerCase(), fourCharSuffixes);
+                    return acceptFilename(inName.substring(nameLen - 4).toLowerCase(Locale.ROOT), fourCharSuffixes);
                 }
             }
         }
